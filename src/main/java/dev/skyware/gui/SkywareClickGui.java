@@ -34,7 +34,7 @@ public final class SkywareClickGui extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         int cx = width / 2, cy = height / 2;
         int left = cx - 190, top = cy - 125, right = cx + 190, bottom = cy + 125;
-        context.fill(0, 0, width, height, 0x99030B14);
+        context.fill(0, 0, width, height, 0xFF030B14);
         context.fill(left, top, right, bottom, BACKGROUND);
         context.fill(left, top, right, top + 3, CYAN);
         context.fill(left, top + 3, left + 112, bottom, PANEL);
