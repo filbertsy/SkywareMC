@@ -159,7 +159,7 @@ public final class SkywareClickGui extends Screen {
         int left = width / 2 - panelWidth / 2;
         int top = height / 2 - panelHeight / 2;
         int sideWidth = 116;
-        int navY = top + 58;
+        int navY = top + 62;
 
         for (String category : categories) {
             if (mouseX >= left + 10 && mouseX <= left + sideWidth - 10
