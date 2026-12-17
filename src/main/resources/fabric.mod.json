@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "skyware",
+  "version": "${version}",
+  "name": "Skyware",
+  "description": "A modular Minecraft client interface prototype.",
+  "authors": ["filbertsy"],
+  "environment": "client",
+  "entrypoints": { "client": ["dev.skyware.SkywareClient"] },
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.4",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
