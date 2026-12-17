@@ -98,4 +98,7 @@ public final class SkywareClickGui extends Screen {
 
     @Override
     public boolean shouldPause() { return false; }
+
+    @Override
+    public boolean shouldBlur() { return false; }
 }
