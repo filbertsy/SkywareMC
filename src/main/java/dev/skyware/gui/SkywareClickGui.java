@@ -19,6 +19,7 @@ public final class SkywareClickGui extends Screen {
     private final Map<String, List<String>> modules = new LinkedHashMap<>();
     private final Map<String, Boolean> enabled = new LinkedHashMap<>();
     private String selectedCategory = "Combat";
+    private final long openedAt = System.currentTimeMillis();
 
     public SkywareClickGui() {
         super(Text.literal("Skyware"));
@@ -35,6 +36,13 @@ public final class SkywareClickGui extends Screen {
         int cx = width / 2, cy = height / 2;
         int left = cx - 190, top = cy - 125, right = cx + 190, bottom = cy + 125;
         context.fill(0, 0, width, height, 0xFF030B14);
+        float animation = Math.min(1.0F, (System.currentTimeMillis() - openedAt) / 220.0F);
+        float eased = 1.0F - (float) Math.pow(1.0F - animation, 3.0);
+        float scale = 0.94F + 0.06F * eased;
+        context.getMatrices().push();
+        context.getMatrices().translate(cx, cy, 0.0F);
+        context.getMatrices().scale(scale, scale, 1.0F);
+        context.getMatrices().translate(-cx, -cy, 0.0F);
         context.fill(left, top, right, bottom, BACKGROUND);
         context.fill(left, top, right, top + 3, CYAN);
         context.fill(left, top + 3, left + 112, bottom, PANEL);
@@ -69,6 +77,7 @@ public final class SkywareClickGui extends Screen {
             cardY += 43;
         }
         context.drawTextWithShadow(textRenderer, "RIGHT SHIFT  /  ESC TO CLOSE", left + 14, bottom - 17, MUTED);
+        context.getMatrices().pop();
         super.render(context, mouseX, mouseY, delta);
     }
 
@@ -96,6 +105,11 @@ public final class SkywareClickGui extends Screen {
             cardY += 43;
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    protected void applyBlur() {
+        // Skyware uses a crisp, unblurred background.
     }
 
     @Override
