@@ -10,7 +10,7 @@ import java.util.Iterator;
 import java.util.List;
 
 public final class SkywareNotifications {
-    private static final long DURATION_MS = 3200L;
+    private static final long DURATION_MS = 5000L;
     private static final int BACKGROUND = 0xF2071B30;
     private static final int BORDER = 0xFF43DFFF;
     private static final int TEXT = 0xFFEAF7FF;
@@ -37,13 +37,17 @@ public final class SkywareNotifications {
 
         Iterator<Notification> iterator = ACTIVE.iterator();
         while (iterator.hasNext()) {
-            if (now - iterator.next().createdAt >= DURATION_MS) {
+            Notification notification = iterator.next();
+            if (notification.firstRenderedAt != -1L && now - notification.firstRenderedAt >= DURATION_MS) {
                 iterator.remove();
             }
         }
 
         int y = 12;
         for (Notification notification : ACTIVE) {
+            if (notification.firstRenderedAt == -1L) {
+                notification.firstRenderedAt = now;
+            }
             int messageWidth = renderer.getWidth(notification.message);
             int panelWidth = Math.max(158, Math.min(280, messageWidth + 24));
             int panelHeight = 39;
@@ -56,7 +60,7 @@ public final class SkywareNotifications {
             context.drawTextWithShadow(renderer, "SKYWARE", x + 10, y + 7, BORDER);
             context.drawTextWithShadow(renderer, notification.message, x + 10, y + 21, TEXT);
 
-            long elapsed = now - notification.createdAt;
+            long elapsed = now - notification.firstRenderedAt;
             int progressWidth = (int) ((panelWidth - 4) * (1.0 - (double) elapsed / DURATION_MS));
             context.fill(x + 2, y + panelHeight - 2, x + 2 + progressWidth, y + panelHeight - 1, MUTED);
             y += panelHeight + 7;
@@ -65,11 +69,10 @@ public final class SkywareNotifications {
 
     private static final class Notification {
         private final String message;
-        private final long createdAt;
+        private long firstRenderedAt = -1L;
 
-        private Notification(String message, long createdAt) {
+        private Notification(String message, long ignoredCreatedAt) {
             this.message = message;
-            this.createdAt = createdAt;
         }
     }
 }
