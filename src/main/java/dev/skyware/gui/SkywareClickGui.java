@@ -88,7 +88,9 @@ public final class SkywareClickGui extends Screen {
         int contentX = left + 130, cardY = top + 58;
         for (String module : modules.get(selectedCategory)) {
             if (mouseX >= contentX && mouseX <= right - 16 && mouseY >= cardY && mouseY <= cardY + 35) {
-                enabled.put(module, !enabled.getOrDefault(module, false));
+                boolean wasEnabled = enabled.getOrDefault(module, false);
+                enabled.put(module, !wasEnabled);
+                SkywareNotifications.show(module + (wasEnabled ? " disabled!" : " enabled!"));
                 return true;
             }
             cardY += 43;
