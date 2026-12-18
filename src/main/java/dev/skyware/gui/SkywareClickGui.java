@@ -32,7 +32,7 @@ public final class SkywareClickGui extends Screen {
     private static final int MUTED         = 0xFF7F91A8;
 
     private static final long OPEN_MS = 240L, CLOSE_MS = 190L;
-    private static final int WINDOW_MAX_W = 472, WINDOW_MAX_H = 292;
+    private static final int WINDOW_MAX_W = 472, WINDOW_MAX_H = 420;
     private static final int SIDEBAR_W = 116, PAD = 19;
 
     private String selectedCategory = "Combat";
@@ -283,7 +283,7 @@ public final class SkywareClickGui extends Screen {
         int visible = Math.max(1, cachedListBottom - cachedListTop);
         int maxScroll = Math.max(0, cachedContentHeight - visible);
         if (maxScroll <= 0) return false;
-        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset - vertical * 32));
+        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset + vertical * 16));
         return true;
     }
 
