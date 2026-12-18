@@ -104,10 +104,14 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
+// Capture plain strings outside task closures for configuration-cache compatibility.
+def modVersion = project.version.toString()
+def modName = project.archives_base_name.toString()
+
 processResources {
-    inputs.property "version", project.version
+    inputs.property "version", modVersion
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": modVersion
     }
 }
 
@@ -138,13 +142,13 @@ loom {
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
+        rename { "${it}_${modName}" }
     }
 }
 
 tasks.named("remapJar") {
-    archiveBaseName = project.archives_base_name
-    archiveVersion = project.mod_version
+    archiveBaseName = modName
+    archiveVersion = modVersion
     archiveClassifier = ""
 }
 FILE
@@ -928,7 +932,8 @@ FILE
 cat > src/main/java/dev/skyware/gui/SkywareNotifications.java <<'FILE'
 package dev.skyware.gui;
 
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.HudLayerRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.IdentifiedLayer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -952,13 +957,20 @@ public final class SkywareNotifications {
     private static final int MUTED      = 0xFF71849B;
 
     private static final int MAX_VISIBLE = 4;
+    private static final Identifier LAYER_ID = Identifier.of("skyware", "notifications");
 
     private static final List<Notification> ACTIVE = new ArrayList<>();
 
     private SkywareNotifications() {}
 
     public static void initialize() {
-        HudRenderCallback.EVENT.register((context, tickCounter) -> render(context));
+        HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
+                layeredDrawer.attachLayerAfter(
+                        IdentifiedLayer.CHAT,
+                        LAYER_ID,
+                        (context, tickCounter) -> render(context)
+                )
+        );
     }
 
     public static void show(String message) {
