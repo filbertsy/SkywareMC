@@ -417,6 +417,16 @@ public final class SkywareClickGui extends Screen {
         return super.keyPressed(key, scan, modifiers);
     }
 
+    /** True while the GUI is completing its short close transition. */
+    public boolean isClosing() {
+        return closeAt >= 0L;
+    }
+
+    /** Requests a graceful close; the render loop completes the transition. */
+    public void requestClose() {
+        if (closeAt < 0L) closeAt = System.currentTimeMillis();
+    }
+
     @Override public void renderBackground(DrawContext c, int mx, int my, float delta) {}
     @Override protected void applyBlur() {}
     @Override public boolean shouldCloseOnEsc() { return false; }
