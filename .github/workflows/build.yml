@@ -37,10 +37,12 @@ jobs:
           gradle --no-daemon clean build
           echo "Gradle output:"
           find build/libs -maxdepth 1 -type f -name '*.jar' -print
-          if [ ! -s build/libs/Skyware.jar ]; then
-            echo "::error::Expected remapped JAR was not produced: build/libs/Skyware.jar"
+          REMAPPED_JAR="$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' | head -n 1)"
+          if [ -z "$REMAPPED_JAR" ] || [ ! -s "$REMAPPED_JAR" ]; then
+            echo "::error::Gradle did not produce a remapped JAR."
             exit 1
           fi
+          cp "$REMAPPED_JAR" build/libs/Skyware.jar
           echo "Release artifact ready: build/libs/Skyware.jar"
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
