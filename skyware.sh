@@ -78,6 +78,7 @@ cat > src/main/java/dev/skyware/SkywareClient.java <<'FILE'
 package dev.skyware;
 import dev.skyware.gui.SkywareClickGui;
 import dev.skyware.gui.SkywareNotifications;
+import dev.skyware.modules.Triggerbot;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -88,6 +89,7 @@ public final class SkywareClient implements ClientModInitializer {
     private static KeyBinding openGuiKey;
     @Override public void onInitializeClient() {
         SkywareNotifications.initialize();
+        Triggerbot.initialize();
         SkywareNotifications.show("Skyware loaded.");
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.skyware.open_gui", InputUtil.Type.KEYSYM,
@@ -181,7 +183,8 @@ public final class SkywareClickGui extends Screen {
     private Path statePath(){return MinecraftClient.getInstance().runDirectory.toPath().resolve("config").resolve("skyware.properties");}
     private void loadStates(){
         Path path=statePath();if(!Files.isRegularFile(path))return;Properties p=new Properties();
-        try(var in=Files.newInputStream(path)){p.load(in);for(String name:enabled.keySet())enabled.put(name,Boolean.parseBoolean(p.getProperty(name,"false")));\n            Triggerbot.enabled=enabled.getOrDefault("Triggerbot",false);}
+        try(var in=Files.newInputStream(path)){p.load(in);for(String name:enabled.keySet())enabled.put(name,Boolean.parseBoolean(p.getProperty(name,"false")));
+            Triggerbot.enabled=enabled.getOrDefault("Triggerbot",false);}
         catch(IOException e){System.err.println("[Skyware] Could not load settings: "+e.getMessage());}
     }
     private void saveStates(){
