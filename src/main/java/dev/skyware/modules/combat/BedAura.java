@@ -43,27 +43,3 @@ public final class BedAura extends SkywareModule {
         }
     }
 }
-Edit skyware.sh — add the new files
-
-Insert these blocks into the script before the README.md heredoc:
-
-bash
-# ---------------------------------------------------------------------------
-# Mixins
-# ---------------------------------------------------------------------------
-
-cat > src/main/resources/skyware.mixins.json <<'FILE'
-{
-  "required": true,
-  "minVersion": "0.8",
-  "package": "dev.skyware.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "client": [
-    "ClientPlayerEntityMixin",
-    "ClientConnectionMixin",
-    "PlayerEntityMixin",
-    "MinecraftClientMixin",
-    "EntityMixin"
-  ],
-  "injectors": { "defaultRequire": 1 }
-}
