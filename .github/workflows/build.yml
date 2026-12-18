@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -33,7 +33,18 @@ jobs:
         with:
           gradle-version: "8.12"
       - name: Build Skyware
-        run: gradle clean build
+        run: |
+          gradle --no-daemon clean build
+          echo "Gradle output:"
+          find build/libs -maxdepth 1 -type f -name '*.jar' -print
+          JAR_PATH="$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)"
+          if [ -z "$JAR_PATH" ]; then
+            echo "::error::No remapped Skyware JAR was produced in build/libs."
+            exit 1
+          fi
+          cp "$JAR_PATH" build/libs/Skyware.jar
+          test -s build/libs/Skyware.jar
+          echo "Release artifact ready: build/libs/Skyware.jar"
       - name: Publish GitHub Release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
