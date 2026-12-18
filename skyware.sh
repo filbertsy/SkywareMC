@@ -610,6 +610,7 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import dev.skyware.mixin.MinecraftClientInvoker;
 
 public final class AutoClicker extends SkywareModule {
 
@@ -646,7 +647,7 @@ public final class AutoClicker extends SkywareModule {
         if (lastLeft == 0L || now - lastLeft >= interval) {
             // doAttack() performs the same attack path as a normal left click.
             // Setting the key's pressed flag again does not create another click.
-            client.doAttack();
+            ((MinecraftClientInvoker) (Object) client).skyware$invokeDoAttack();
             lastLeft = now;
         }
     }
@@ -2348,6 +2349,7 @@ cat > src/main/resources/skyware.mixins.json <<'FILE'
     "ClientConnectionMixin",
     "PlayerEntityMixin",
     "MinecraftClientMixin",
+    "MinecraftClientInvoker",
     "EntityMixin"
   ],
   "injectors": { "defaultRequire": 1 }
@@ -2484,6 +2486,21 @@ public abstract class PlayerEntityMixin {
         double extra = ReachState.extraRange;
         if (extra > 0) cir.setReturnValue(base + extra);
     }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/MinecraftClientInvoker.java <<'FILE'
+package dev.skyware.mixin;
+
+import net.minecraft.client.MinecraftClient;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Invoker;
+
+/** Exposes MinecraftClient's private attack method to client modules. */
+@Mixin(MinecraftClient.class)
+public interface MinecraftClientInvoker {
+    @Invoker("doAttack")
+    boolean skyware$invokeDoAttack();
 }
 FILE
 
