@@ -9,6 +9,7 @@
   "license": "MIT",
   "environment": "client",
   "entrypoints": { "client": ["dev.skyware.SkywareClient"] },
+  "mixins": ["skyware.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~1.21.4",

@@ -3,29 +3,38 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.network.ClientPlayerEntity;
 
-/**
- * Velocity cancels horizontal knockback by zeroing the player's velocity
- * the tick after damage. A full implementation hooks EntityDamageEvents;
- * this skeleton exposes the config surface and does the core horizontal
- * dampening on the player's velocity.
- */
 public final class Velocity extends SkywareModule {
 
-    private final Setting horizontal = slider("horizontal", "Horizontal", 0.0f, 0.0f, 100.0f, 5.0f);
-    private final Setting vertical   = slider("vertical",   "Vertical",   0.0f, 0.0f, 100.0f, 5.0f);
+    private static volatile boolean active = false;
+    private static volatile float horizontal = 0f;
+    private static volatile float vertical = 0f;
+
+    private final Setting horizontalSlider = slider("horizontal", "Horizontal", 0.0f, 0.0f, 100.0f, 5.0f);
+    private final Setting verticalSlider   = slider("vertical",   "Vertical",   0.0f, 0.0f, 100.0f, 5.0f);
 
     public Velocity() { super("velocity", "Velocity", "Combat"); }
 
+    public static boolean isActive() { return active; }
+
+    @Override
+    protected void onEnable() { active = true; }
+    @Override
+    protected void onDisable() { active = false; }
+
     @Override
     public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        PlayerEntity p = client.player;
-        if (p.hurtTime > 0 && p.hurtTime <= 2) {
-            double h = horizontal.getFloat() / 100.0;
-            double v = vertical.getFloat() / 100.0;
-            p.setVelocity(p.getVelocity().x * h, p.getVelocity().y * v, p.getVelocity().z * h);
-        }
+        horizontal = horizontalSlider.getFloat() / 100.0f;
+        vertical   = verticalSlider.getFloat() / 100.0f;
+    }
+
+    public static void applyTo(ClientPlayerEntity player) {
+        if (player == null) return;
+        if (player.hurtTime <= 0 || player.hurtTime > 2) return;
+        player.setVelocity(
+                player.getVelocity().x * horizontal,
+                player.getVelocity().y * vertical,
+                player.getVelocity().z * horizontal);
     }
 }

@@ -31,6 +31,8 @@ mkdir -p \
   src/main/java/dev/skyware/gui \
   src/main/java/dev/skyware/modules \
   src/main/java/dev/skyware/modules/combat \
+  src/main/java/dev/skyware/packet \
+  src/main/java/dev/skyware/mixin \
   src/main/resources/assets/skyware/lang \
   gradle/wrapper
 
@@ -193,6 +195,7 @@ cat > src/main/resources/fabric.mod.json <<'FILE'
   "license": "MIT",
   "environment": "client",
   "entrypoints": { "client": ["dev.skyware.SkywareClient"] },
+  "mixins": ["skyware.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~1.21.4",
@@ -642,15 +645,11 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Reach.java <<'FILE'
 package dev.skyware.modules.combat;
 
+import dev.skyware.mixin.ReachState;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 
-/**
- * Reach extends the effective attack range by nudging the player's position
- * within the interaction manager's tolerance. On 1.21.4 this is capped
- * server-side at ~6 blocks; going beyond just flags.
- */
 public final class Reach extends SkywareModule {
 
     private final Setting range = slider("range", "Reach", 3.5f, 3.0f, 6.0f, 0.1f);
@@ -658,14 +657,13 @@ public final class Reach extends SkywareModule {
     public Reach() { super("reach", "Reach", "Combat"); }
 
     @Override
-    public void tick(MinecraftClient client) {
-        // Range is read by the interaction manager via PlayerEntity.getEntityInteractionRange()
-        // For a client-only mod, the most reliable hook is to keep the value in a setting
-        // and rely on the player being positioned within server tolerance. This module
-        // exists as a configurable value; actual overreach is server-validated.
-    }
+    protected void onDisable() { ReachState.extraRange = 0f; }
 
-    public float getRange() { return range.getFloat(); }
+    @Override
+    public void tick(MinecraftClient client) {
+        float extra = Math.max(0f, range.getFloat() - 3.0f);
+        ReachState.extraRange = extra;
+    }
 }
 FILE
 
@@ -675,30 +673,39 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.network.ClientPlayerEntity;
 
-/**
- * Velocity cancels horizontal knockback by zeroing the player's velocity
- * the tick after damage. A full implementation hooks EntityDamageEvents;
- * this skeleton exposes the config surface and does the core horizontal
- * dampening on the player's velocity.
- */
 public final class Velocity extends SkywareModule {
 
-    private final Setting horizontal = slider("horizontal", "Horizontal", 0.0f, 0.0f, 100.0f, 5.0f);
-    private final Setting vertical   = slider("vertical",   "Vertical",   0.0f, 0.0f, 100.0f, 5.0f);
+    private static volatile boolean active = false;
+    private static volatile float horizontal = 0f;
+    private static volatile float vertical = 0f;
+
+    private final Setting horizontalSlider = slider("horizontal", "Horizontal", 0.0f, 0.0f, 100.0f, 5.0f);
+    private final Setting verticalSlider   = slider("vertical",   "Vertical",   0.0f, 0.0f, 100.0f, 5.0f);
 
     public Velocity() { super("velocity", "Velocity", "Combat"); }
 
+    public static boolean isActive() { return active; }
+
+    @Override
+    protected void onEnable() { active = true; }
+    @Override
+    protected void onDisable() { active = false; }
+
     @Override
     public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        PlayerEntity p = client.player;
-        if (p.hurtTime > 0 && p.hurtTime <= 2) {
-            double h = horizontal.getFloat() / 100.0;
-            double v = vertical.getFloat() / 100.0;
-            p.setVelocity(p.getVelocity().x * h, p.getVelocity().y * v, p.getVelocity().z * h);
-        }
+        horizontal = horizontalSlider.getFloat() / 100.0f;
+        vertical   = verticalSlider.getFloat() / 100.0f;
+    }
+
+    public static void applyTo(ClientPlayerEntity player) {
+        if (player == null) return;
+        if (player.hurtTime <= 0 || player.hurtTime > 2) return;
+        player.setVelocity(
+                player.getVelocity().x * horizontal,
+                player.getVelocity().y * vertical,
+                player.getVelocity().z * horizontal);
     }
 }
 FILE
@@ -706,27 +713,22 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Criticals.java <<'FILE'
 package dev.skyware.modules.combat;
 
+import dev.skyware.mixin.CriticalsState;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 
-/**
- * Criticals forces a critical hit by making a tiny jump right before
- * an attack lands. Full vanilla criticals require the player to be
- * falling; this module triggers a short hop when an attack is about
- * to connect.
- */
 public final class Criticals extends SkywareModule {
 
     public Criticals() { super("criticals", "Criticals", "Combat"); }
 
     @Override
+    protected void onDisable() { CriticalsState.forceCriticalNextAttack = false; }
+
+    @Override
     public void tick(MinecraftClient client) {
         if (client.player == null) return;
-        if (!client.player.isOnGround()) return;
-        // Small upward impulse to begin a falling motion. The actual
-        // attack still has to be issued by the player or KillAura.
-        if (client.options.attackKey.isPressed()) {
-            client.player.setVelocity(client.player.getVelocity().x, 0.2, client.player.getVelocity().z);
+        if (client.options.attackKey.isPressed() && client.player.isOnGround()) {
+            CriticalsState.forceCriticalNextAttack = true;
         }
     }
 }
@@ -820,14 +822,9 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.screen.slot.SlotActionType;
 
-/**
- * AutoTotem keeps a Totem of Undying in the offhand, swapping from
- * the hotbar whenever the offhand becomes empty or the health drops
- * below the configured threshold.
- */
 public final class AutoTotem extends SkywareModule {
 
     private final Setting health = slider("health", "Health Threshold", 10f, 1f, 20f, 1f);
@@ -836,17 +833,22 @@ public final class AutoTotem extends SkywareModule {
 
     @Override
     public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        boolean offhandHasTotem = client.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
-        boolean lowHealth = client.player.getHealth() <= health.getFloat();
+        if (client.player == null || client.interactionManager == null) return;
 
+        boolean offhandHasTotem = client.player.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
         if (offhandHasTotem) return;
-        if (!lowHealth && client.player.getOffHandStack().isEmpty()) {
-            // still try to keep one in offhand
-        }
+
         int totemSlot = findTotemSlot(client);
         if (totemSlot < 0) return;
-        swapToOffhand(client, totemSlot);
+
+        // Swap hotbar slot N with offhand slot 40. Slot numbering:
+        // 0-8 = hotbar, 9-35 = main inventory, 36-39 = armor, 40 = offhand.
+        client.interactionManager.clickSlot(
+                client.player.currentScreenHandler.syncId,
+                totemSlot,
+                40,            // offhand slot index in the player screen handler
+                SlotActionType.SWAP,
+                client.player);
     }
 
     private static int findTotemSlot(MinecraftClient client) {
@@ -854,13 +856,6 @@ public final class AutoTotem extends SkywareModule {
             if (client.player.getInventory().getStack(i).isOf(Items.TOTEM_OF_UNDYING)) return i;
         }
         return -1;
-    }
-
-    private static void swapToOffhand(MinecraftClient client, int hotbarSlot) {
-        // Click the hotbar slot, then click the offhand slot in the inventory screen.
-        // Direct slot manipulation is server-validated; this is the safe client-only path.
-        if (client.interactionManager == null) return;
-        client.player.getInventory().selectedSlot = hotbarSlot;
     }
 }
 FILE
@@ -870,24 +865,56 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ItemStack;
+import net.minecraft.screen.slot.SlotActionType;
 
-/**
- * AutoArmor equips the best armor pieces from the inventory.
- * The actual server-validated move uses the inventory screen's slot
- * swapping; this module exposes the config surface and identifies
- * the best piece for each slot.
- */
 public final class AutoArmor extends SkywareModule {
 
     public AutoArmor() { super("autoarmor", "AutoArmor", "Combat"); }
 
     @Override
     public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        // Full inventory-screen simulation is out of scope for the skeleton;
-        // this module is registered and toggleable so the UI shows it.
+        if (client.player == null || client.interactionManager == null) return;
+
+        for (EquipmentSlot slot : new EquipmentSlot[]{
+                EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            if (!client.player.getEquippedStack(slot).isEmpty()) continue;
+            int bestSlot = findBestArmorFor(client, slot);
+            if (bestSlot < 0) continue;
+            int armorSlotId = 36 + armorSlotIndex(slot);
+            client.interactionManager.clickSlot(
+                    client.player.currentScreenHandler.syncId,
+                    bestSlot,
+                    armorSlotId,
+                    SlotActionType.SWAP,
+                    client.player);
+            return; // one equip per tick
+        }
+    }
+
+    private static int armorSlotIndex(EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> 3;
+            case CHEST -> 2;
+            case LEGS -> 1;
+            case FEET -> 0;
+            default -> 0;
+        };
+    }
+
+    private static int findBestArmorFor(MinecraftClient client, EquipmentSlot slot) {
+        int best = -1;
+        int bestScore = -1;
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (!(stack.getItem() instanceof ArmorItem armor)) continue;
+            if (!armor.getSlotType().equals(slot)) continue;
+            int score = armor.getProtection();
+            if (score > bestScore) { bestScore = score; best = i; }
+        }
+        return best;
     }
 }
 FILE
@@ -944,25 +971,82 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
+import dev.skyware.packet.PacketUtil;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
-/**
- * AnchorAura detects Respawn Anchors and either charges them with
- * glowstone or detonates them when a target is nearby.
- */
 public final class AnchorAura extends SkywareModule {
 
-    private final Setting range   = slider("range", "Range", 5.0f, 2.0f, 8.0f, 0.5f);
-    private final Setting breakOne = bool("breakOne", "Break Anchors", true);
+    private final Setting range = slider("range", "Range", 5.0f, 2.0f, 8.0f, 0.5f);
 
     public AnchorAura() { super("anchoraura", "AnchorAura", "Combat"); }
 
     @Override
     public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
-        // Scanning blocks in a cube around the player for Respawn Anchors
-        // and detonating when a target is within range is server-validated.
-        // Skeleton: no-op on the block manipulation side.
+        if (client.interactionManager == null) return;
+
+        Entity target = CombatUtil.findTarget(client, 360f, range.getFloat(), true, false, false);
+        if (target == null) return;
+
+        BlockPos center = client.player.getBlockPos();
+        int r = (int) Math.ceil(range.getFloat());
+
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    BlockPos pos = center.add(dx, dy, dz);
+                    if (!client.world.getBlockState(pos).isOf(Blocks.RESPAWN_ANCHOR)) continue;
+
+                    // Charge or detonate depending on charge level
+                    int charge = client.world.getBlockState(pos).get(Blocks.RESPAWN_ANCHOR).get(net.minecraft.state.property.Properties.CHARGES) > 0
+                            ? client.world.getBlockState(pos).get(net.minecraft.state.property.Properties.CHARGES)
+                            : 0;
+
+                    if (charge > 0) {
+                        // Detonate: interact with an empty hand
+                        int emptySlot = findEmptySlot(client);
+                        if (emptySlot >= 0) client.player.getInventory().selectedSlot = emptySlot;
+                        Vec3d hit = new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                        PacketUtil.sendInteractBlock(pos, Direction.UP, hit, false);
+                        client.player.swingHand(Hand.MAIN_HAND);
+                        return;
+                    } else {
+                        // Charge with glowstone
+                        int glowSlot = findSlot(client, Items.GLOWSTONE);
+                        if (glowSlot < 0) return;
+                        if (client.player.getInventory().selectedSlot != glowSlot) {
+                            client.player.getInventory().selectedSlot = glowSlot;
+                            return;
+                        }
+                        Vec3d hit = new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                        PacketUtil.sendInteractBlock(pos, Direction.UP, hit, false);
+                        client.player.swingHand(Hand.MAIN_HAND);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int findSlot(MinecraftClient client, net.minecraft.item.Item item) {
+        for (int i = 0; i < 9; i++) {
+            if (client.player.getInventory().getStack(i).isOf(item)) return i;
+        }
+        return -1;
+    }
+
+    private static int findEmptySlot(MinecraftClient client) {
+        for (int i = 0; i < 9; i++) {
+            if (client.player.getInventory().getStack(i).isEmpty()) return i;
+        }
+        return -1;
     }
 }
 FILE
@@ -972,12 +1056,15 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
+import dev.skyware.packet.PacketUtil;
+import net.minecraft.block.BedBlock;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
-/**
- * BedAura finds beds and right-clicks them in the Nether/End where
- * they explode. Server-validated placement/interaction.
- */
 public final class BedAura extends SkywareModule {
 
     private final Setting range = slider("range", "Range", 5.0f, 2.0f, 8.0f, 0.5f);
@@ -987,8 +1074,52 @@ public final class BedAura extends SkywareModule {
     @Override
     public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
-        // Block scanning + interaction is server-validated; skeleton only.
+        if (client.interactionManager == null) return;
+
+        Entity target = CombatUtil.findTarget(client, 360f, range.getFloat(), true, false, false);
+        if (target == null) return;
+
+        BlockPos center = client.player.getBlockPos();
+        int r = (int) Math.ceil(range.getFloat());
+
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    BlockPos pos = center.add(dx, dy, dz);
+                    if (!(client.world.getBlockState(pos).getBlock() instanceof BedBlock)) continue;
+
+                    Vec3d hit = new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                    PacketUtil.sendInteractBlock(pos, Direction.UP, hit, false);
+                    client.player.swingHand(Hand.MAIN_HAND);
+                    return;
+                }
+            }
+        }
     }
+}
+Edit skyware.sh — add the new files
+
+Insert these blocks into the script before the README.md heredoc:
+
+bash
+# ---------------------------------------------------------------------------
+# Mixins
+# ---------------------------------------------------------------------------
+
+cat > src/main/resources/skyware.mixins.json <<'FILE'
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.skyware.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPlayerEntityMixin",
+    "ClientConnectionMixin",
+    "PlayerEntityMixin",
+    "MinecraftClientMixin",
+    "EntityMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
 }
 FILE
 
@@ -997,21 +1128,60 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
+import dev.skyware.packet.PacketUtil;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
-/**
- * AutoTrap places obsidian around a nearby target to box them in.
- */
 public final class AutoTrap extends SkywareModule {
 
     private final Setting range = slider("range", "Range", 5.0f, 2.0f, 8.0f, 0.5f);
+
+    private static final Direction[] SIDES = {
+            Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST
+    };
 
     public AutoTrap() { super("autotrap", "AutoTrap", "Combat"); }
 
     @Override
     public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
-        // Block placement is server-validated; skeleton only.
+        if (client.interactionManager == null) return;
+
+        Entity target = CombatUtil.findTarget(client, 360f, range.getFloat(), true, false, false);
+        if (target == null) return;
+
+        int obsidianSlot = findSlot(client, Items.OBSIDIAN);
+        if (obsidianSlot < 0) return;
+        if (client.player.getInventory().selectedSlot != obsidianSlot) {
+            client.player.getInventory().selectedSlot = obsidianSlot;
+            return;
+        }
+
+        BlockPos feet = target.getBlockPos();
+        BlockPos below = feet.down();
+
+        for (Direction dir : SIDES) {
+            BlockPos pos = below.offset(dir);
+            if (!client.world.getBlockState(pos).isAir()) continue;
+            if (!client.world.getBlockState(pos.down()).isSolidBlock(client.world, pos.down())) continue;
+
+            Vec3d hit = new Vec3d(pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5);
+            PacketUtil.sendInteractBlock(pos.down(), Direction.UP, hit, false);
+            client.player.swingHand(Hand.MAIN_HAND);
+            return;
+        }
+    }
+
+    private static int findSlot(MinecraftClient client, net.minecraft.item.Item item) {
+        for (int i = 0; i < 9; i++) {
+            if (client.player.getInventory().getStack(i).isOf(item)) return i;
+        }
+        return -1;
     }
 }
 FILE
@@ -1021,11 +1191,15 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
+import dev.skyware.packet.PacketUtil;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.Entity;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
-/**
- * AutoWeb places cobwebs on a nearby target to slow them.
- */
 public final class AutoWeb extends SkywareModule {
 
     private final Setting range = slider("range", "Range", 5.0f, 2.0f, 8.0f, 0.5f);
@@ -1035,7 +1209,33 @@ public final class AutoWeb extends SkywareModule {
     @Override
     public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
-        // Block placement is server-validated; skeleton only.
+        if (client.interactionManager == null) return;
+
+        Entity target = CombatUtil.findTarget(client, 360f, range.getFloat(), true, false, false);
+        if (target == null) return;
+
+        int webSlot = findSlot(client, Items.COBWEB);
+        if (webSlot < 0) return;
+        if (client.player.getInventory().selectedSlot != webSlot) {
+            client.player.getInventory().selectedSlot = webSlot;
+            return;
+        }
+
+        BlockPos feet = target.getBlockPos();
+        if (!client.world.getBlockState(feet).isAir()) return;
+        BlockPos below = feet.down();
+        if (!client.world.getBlockState(below).isSolidBlock(client.world, below)) return;
+
+        Vec3d hit = new Vec3d(feet.getX() + 0.5, feet.getY() + 1.0, feet.getZ() + 0.5);
+        PacketUtil.sendInteractBlock(below, Direction.UP, hit, false);
+        client.player.swingHand(Hand.MAIN_HAND);
+    }
+
+    private static int findSlot(MinecraftClient client, net.minecraft.item.Item item) {
+        for (int i = 0; i < 9; i++) {
+            if (client.player.getInventory().getStack(i).isOf(item)) return i;
+        }
+        return -1;
     }
 }
 FILE
@@ -1045,21 +1245,58 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
+import dev.skyware.packet.PacketUtil;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 
-/**
- * Surround places obsidian around the player to block crystal damage.
- */
 public final class Surround extends SkywareModule {
 
     private final Setting range = slider("range", "Range", 4.0f, 2.0f, 6.0f, 0.5f);
+
+    private static final Direction[] SIDES = {
+            Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST
+    };
 
     public Surround() { super("surround", "Surround", "Combat"); }
 
     @Override
     public void tick(MinecraftClient client) {
         if (client.player == null || client.world == null) return;
-        // Block placement is server-validated; skeleton only.
+        if (client.interactionManager == null) return;
+
+        int obsidianSlot = findSlot(client, Items.OBSIDIAN);
+        if (obsidianSlot < 0) return;
+        if (client.player.getInventory().selectedSlot != obsidianSlot) {
+            client.player.getInventory().selectedSlot = obsidianSlot;
+            return;
+        }
+
+        BlockPos feet = client.player.getBlockPos();
+        BlockPos below = feet.down();
+
+        for (Direction dir : SIDES) {
+            BlockPos target = below.offset(dir);
+            if (!client.world.getBlockState(target).isAir()) continue;
+            if (!client.world.getBlockState(target.down()).isSolidBlock(client.world, target.down())) continue;
+
+            Vec3d hit = new Vec3d(target.getX() + 0.5, target.getY() + 1.0, target.getZ() + 0.5);
+            PacketUtil.sendInteractBlock(target.down(), Direction.UP, hit, false);
+            client.player.swingHand(Hand.MAIN_HAND);
+            return; // one block per tick
+        }
+    }
+
+    private static int findSlot(MinecraftClient client, net.minecraft.item.Item item) {
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = client.player.getInventory().getStack(i);
+            if (stack.isOf(item)) return i;
+        }
+        return -1;
     }
 }
 FILE
@@ -1067,15 +1304,11 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Hitbox.java <<'FILE'
 package dev.skyware.modules.combat;
 
+import dev.skyware.mixin.HitboxState;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 
-/**
- * Hitbox expands target hitboxes client-side to make them easier to hit.
- * Only affects rendering and client-side raycasts; server hit detection
- * is unchanged.
- */
 public final class Hitbox extends SkywareModule {
 
     private final Setting size = slider("size", "Hitbox Size", 1.0f, 0.5f, 2.0f, 0.1f);
@@ -1083,12 +1316,12 @@ public final class Hitbox extends SkywareModule {
     public Hitbox() { super("hitbox", "Hitbox", "Combat"); }
 
     @Override
-    public void tick(MinecraftClient client) {
-        // Client-side hitbox scaling is handled by the renderer / raycast hook.
-        // Skeleton exposes the config surface.
-    }
+    protected void onDisable() { HitboxState.scale = 1.0f; }
 
-    public float getSize() { return size.getFloat(); }
+    @Override
+    public void tick(MinecraftClient client) {
+        HitboxState.scale = size.getFloat();
+    }
 }
 FILE
 
@@ -1098,24 +1331,76 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 
-/**
- * Backtrack delays incoming packets to give the player extra time to hit
- * moving targets. On 1.21.4 this hooks the network handler; skeleton
- * exposes the config surface.
- */
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
+
 public final class Backtrack extends SkywareModule {
+
+    private static volatile boolean active = false;
+    private static volatile long delayMs = 100L;
+    private static final Deque<Queued> QUEUE = new ArrayDeque<>();
+    private static final ThreadLocal<Boolean> REPLAYING = ThreadLocal.withInitial(() -> false);
 
     private final Setting delay = slider("delay", "Delay (ms)", 100f, 50f, 500f, 10f);
 
     public Backtrack() { super("backtrack", "Backtrack", "Combat"); }
 
+    public static boolean isActive() { return active; }
+
     @Override
-    public void tick(MinecraftClient client) {
-        // Network packet delay is handled at the netty layer; skeleton only.
+    protected void onEnable() { active = true; }
+    @Override
+    protected void onDisable() {
+        active = false;
+        flush();
     }
 
-    public long getDelayMs() { return (long) delay.getFloat(); }
+    @Override
+    public void tick(MinecraftClient client) {
+        delayMs = (long) delay.getFloat();
+        if (client.player == null || client.player.networkHandler == null) return;
+        long now = System.currentTimeMillis();
+        Iterator<Queued> it = QUEUE.iterator();
+        while (it.hasNext()) {
+            Queued q = it.next();
+            if (now - q.timestamp >= delayMs) {
+                it.remove();
+                sendQueued(client, q.packet);
+            }
+        }
+    }
+
+    public static boolean shouldDelay() { return active && !REPLAYING.get(); }
+
+    private static void sendQueued(MinecraftClient client, Packet<?> packet) {
+        REPLAYING.set(true);
+        try {
+            client.player.networkHandler.sendPacket(packet);
+        } finally {
+            REPLAYING.set(false);
+        }
+    }
+
+    public static void enqueue(Packet<?> packet) {
+        QUEUE.addLast(new Queued(packet, System.currentTimeMillis()));
+    }
+
+    private static void flush() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) {
+            QUEUE.clear();
+            return;
+        }
+        while (!QUEUE.isEmpty()) {
+            sendQueued(client, QUEUE.pollFirst().packet);
+        }
+    }
+
+    private record Queued(Packet<?> packet, long timestamp) {}
 }
 FILE
 
@@ -1124,22 +1409,29 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 
-/**
- * KeepSprint prevents the player's sprint from dropping when an attack
- * lands. In 1.21.4 sprint state is client-side; this reasserts it after
- * an attack.
- */
 public final class KeepSprint extends SkywareModule {
+
+    private static volatile boolean active = false;
 
     public KeepSprint() { super("keepsprint", "KeepSprint", "Combat"); }
 
+    public static boolean isActive() { return active; }
+
     @Override
-    public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        if (client.player.isSprinting()) return;
-        if (client.player.input != null && client.player.input.playerInput.forward()) {
-            client.player.setSprinting(true);
+    protected void onEnable() { active = true; }
+    @Override
+    protected void onDisable() { active = false; }
+
+    @Override
+    public void tick(MinecraftClient client) { /* handled by mixin */ }
+
+    public static void enforce(ClientPlayerEntity player) {
+        if (player == null) return;
+        if (player.isSprinting()) return;
+        if (player.input != null && player.input.playerInput.forward()) {
+            player.setSprinting(true);
         }
     }
 }
@@ -2045,6 +2337,293 @@ FILE
 # ---------------------------------------------------------------------------
 # README
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Mixins and packet helpers
+# ---------------------------------------------------------------------------
+
+cat > src/main/resources/skyware.mixins.json <<'FILE'
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.skyware.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPlayerEntityMixin",
+    "ClientConnectionMixin",
+    "PlayerEntityMixin",
+    "MinecraftClientMixin",
+    "EntityMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/ReachState.java <<'FILE'
+package dev.skyware.mixin;
+
+/** Shared state read by PlayerEntityMixin. Set by the Reach module. */
+public final class ReachState {
+    public static volatile float extraRange = 0f;
+    private ReachState() {}
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/HitboxState.java <<'FILE'
+package dev.skyware.mixin;
+
+/** Shared state read by EntityMixin. Set by the Hitbox module. */
+public final class HitboxState {
+    public static volatile float scale = 1.0f;
+    private HitboxState() {}
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/CriticalsState.java <<'FILE'
+package dev.skyware.mixin;
+
+/** Shared state read by MinecraftClientMixin. Set by the Criticals module. */
+public final class CriticalsState {
+    public static volatile boolean forceCriticalNextAttack = false;
+    private CriticalsState() {}
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/ClientPlayerEntityMixin.java <<'FILE'
+package dev.skyware.mixin;
+
+import dev.skyware.modules.combat.KeepSprint;
+import dev.skyware.modules.combat.Velocity;
+import net.minecraft.client.network.ClientPlayerEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(ClientPlayerEntity.class)
+public abstract class ClientPlayerEntityMixin {
+
+    /**
+     * Hook the tick that builds outgoing movement packets.
+     * Velocity and KeepSprint mutate the player's velocity/sprint state
+     * right before the packet is assembled, so the altered state goes out
+     * on the wire the same tick.
+     */
+    @Inject(method = "tickMovement", at = @At("HEAD"))
+    private void skyware$beforeMovement(CallbackInfo ci) {
+        ClientPlayerEntity self = (ClientPlayerEntity) (Object) this;
+
+        if (Velocity.isActive()) {
+            Velocity.applyTo(self);
+        }
+        if (KeepSprint.isActive()) {
+            KeepSprint.enforce(self);
+        }
+    }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/ClientConnectionMixin.java <<'FILE'
+package dev.skyware.mixin;
+
+import dev.skyware.modules.combat.Backtrack;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(ClientConnection.class)
+public abstract class ClientConnectionMixin {
+
+    /**
+     * Backtrack: delay outgoing PlayerMoveC2SPacket packets for a configured
+     * window. All other packets pass through untouched.
+     */
+    @Inject(method = "send(Lnet/minecraft/network/packet/Packet;)V", at = @At("HEAD"), cancellable = true)
+    private void skyware$send(Packet<?> packet, CallbackInfo ci) {
+        if (packet instanceof PlayerMoveC2SPacket && Backtrack.isActive()) {
+            if (Backtrack.shouldDelay()) {
+                Backtrack.enqueue(packet);
+                ci.cancel();
+            }
+        }
+    }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/PlayerEntityMixin.java <<'FILE'
+package dev.skyware.mixin;
+
+import net.minecraft.entity.player.PlayerEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(PlayerEntity.class)
+public abstract class PlayerEntityMixin {
+
+    /**
+     * Reach: widen the client's own entity-interaction range. The server
+     * still validates the hit; this only lets the client's raycast reach
+     * further. Anything past ~6 blocks will be rejected server-side.
+     */
+    @Inject(method = "getEntityInteractionRange", at = @At("RETURN"), cancellable = true)
+    private void skyware$reach(CallbackInfoReturnable<Double> cir) {
+        double base = cir.getReturnValue();
+        double extra = ReachState.extraRange;
+        if (extra > 0) cir.setReturnValue(base + extra);
+    }
+
+    /**
+     * Reach: widen the block-interaction range too.
+     */
+    @Inject(method = "getBlockInteractionRange", at = @At("RETURN"), cancellable = true)
+    private void skyware$blockReach(CallbackInfoReturnable<Double> cir) {
+        double base = cir.getReturnValue();
+        double extra = ReachState.extraRange;
+        if (extra > 0) cir.setReturnValue(base + extra);
+    }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/MinecraftClientMixin.java <<'FILE'
+package dev.skyware.mixin;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(MinecraftClient.class)
+public abstract class MinecraftClientMixin {
+
+    /**
+     * Criticals: right before doAttack fires, if the module has armed a
+     * forced-crit, nudge the player up by 0.2 blocks so the next attack
+     * tick registers as a critical (player is falling during the hit).
+     */
+    @Inject(method = "doAttack", at = @At("HEAD"))
+    private void skyware$beforeAttack(CallbackInfo ci) {
+        if (!CriticalsState.forceCriticalNextAttack) return;
+        MinecraftClient self = (MinecraftClient) (Object) this;
+        if (self.player != null && self.player.isOnGround()) {
+            self.player.setVelocity(self.player.getVelocity().x, 0.2, self.player.getVelocity().z);
+        }
+        CriticalsState.forceCriticalNextAttack = false;
+    }
+}
+FILE
+
+cat > src/main/java/dev/skyware/mixin/EntityMixin.java <<'FILE'
+package dev.skyware.mixin;
+
+import net.minecraft.entity.Entity;
+import net.minecraft.util.math.Box;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Entity.class)
+public abstract class EntityMixin {
+
+    /**
+     * Hitbox: expand the entity's bounding box client-side. This affects
+     * rendering and the client's own raycasts; the server keeps its own
+     * box and will validate hits against that.
+     */
+    @Inject(method = "getBoundingBox", at = @At("RETURN"), cancellable = true)
+    private void skyware$hitbox(CallbackInfoReturnable<Box> cir) {
+        float s = HitboxState.scale;
+        if (s == 1.0f) return;
+        Box original = cir.getReturnValue();
+        if (original == null) return;
+        double cx = (original.minX + original.maxX) * 0.5;
+        double cy = (original.minY + original.maxY) * 0.5;
+        double cz = (original.minZ + original.maxZ) * 0.5;
+        double hx = (original.maxX - original.minX) * 0.5 * s;
+        double hy = (original.maxY - original.minY) * 0.5 * s;
+        double hz = (original.maxZ - original.minZ) * 0.5 * s;
+        cir.setReturnValue(new Box(cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz));
+    }
+}
+FILE
+
+cat > src/main/java/dev/skyware/packet/PacketUtil.java <<'FILE'
+package dev.skyware.packet;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+
+/** Convenience wrappers for the C2S packets the combat modules need. */
+public final class PacketUtil {
+
+    private PacketUtil() {}
+
+    public static void sendLook(float yaw, float pitch, boolean onGround) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) return;
+        client.player.networkHandler.sendPacket(
+                new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, onGround, false));
+    }
+
+    public static void sendPosition(double x, double y, double z, boolean onGround) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) return;
+        client.player.networkHandler.sendPacket(
+                new PlayerMoveC2SPacket.PositionAndOnGround(x, y, z, onGround, false));
+    }
+
+    public static void sendInteractBlock(BlockPos pos, Direction side, Vec3d hitPos, boolean insideBlock) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientPlayerEntity player = client.player;
+        if (player == null || player.networkHandler == null || client.interactionManager == null) return;
+        int sequence = client.interactionManager.getBlockBreakingProgress() == -1
+                ? 0
+                : 1;
+        BlockHitResult hit = new BlockHitResult(hitPos, side, pos, insideBlock);
+        player.networkHandler.sendPacket(
+                new PlayerInteractBlockC2SPacket(Hand.MAIN_HAND, hit, sequence));
+    }
+
+    public static void sendInteractItem(Hand hand) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) return;
+        client.player.networkHandler.sendPacket(
+                new PlayerInteractItemC2SPacket(hand, 0, client.player.getYaw(), client.player.getPitch()));
+    }
+
+    public static void sendStartBreak(BlockPos pos, Direction direction) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) return;
+        client.player.networkHandler.sendPacket(
+                new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.START_DESTROY_BLOCK, pos, direction));
+    }
+
+    public static void sendStopBreak(BlockPos pos, Direction direction) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null || client.player.networkHandler == null) return;
+        client.player.networkHandler.sendPacket(
+                new PlayerActionC2SPacket(PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK, pos, direction));
+    }
+}
+FILE
 
 cat > README.md <<'FILE'
 # Skyware

@@ -2,22 +2,29 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 
-/**
- * KeepSprint prevents the player's sprint from dropping when an attack
- * lands. In 1.21.4 sprint state is client-side; this reasserts it after
- * an attack.
- */
 public final class KeepSprint extends SkywareModule {
+
+    private static volatile boolean active = false;
 
     public KeepSprint() { super("keepsprint", "KeepSprint", "Combat"); }
 
+    public static boolean isActive() { return active; }
+
     @Override
-    public void tick(MinecraftClient client) {
-        if (client.player == null) return;
-        if (client.player.isSprinting()) return;
-        if (client.player.input != null && client.player.input.playerInput.forward()) {
-            client.player.setSprinting(true);
+    protected void onEnable() { active = true; }
+    @Override
+    protected void onDisable() { active = false; }
+
+    @Override
+    public void tick(MinecraftClient client) { /* handled by mixin */ }
+
+    public static void enforce(ClientPlayerEntity player) {
+        if (player == null) return;
+        if (player.isSprinting()) return;
+        if (player.input != null && player.input.playerInput.forward()) {
+            player.setSprinting(true);
         }
     }
 }

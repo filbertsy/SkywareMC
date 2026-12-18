@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.skyware.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientPlayerEntityMixin",
+    "ClientConnectionMixin",
+    "PlayerEntityMixin",
+    "MinecraftClientMixin",
+    "EntityMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}
