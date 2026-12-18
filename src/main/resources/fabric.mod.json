@@ -8,11 +8,9 @@
   "contact": {},
   "license": "MIT",
   "environment": "client",
-  "entrypoints": {
-    "client": ["dev.skyware.SkywareClient"]
-  },
+  "entrypoints": { "client": ["dev.skyware.SkywareClient"] },
   "depends": {
-    "fabricloader": ">=0.16.10",
+    "fabricloader": ">=0.20.1",
     "minecraft": "~1.21.4",
     "java": ">=21",
     "fabric-api": "*"

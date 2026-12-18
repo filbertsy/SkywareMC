@@ -6,9 +6,7 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
-base {
-    archivesName = project.archives_base_name
-}
+base { archivesName = project.archives_base_name }
 
 repositories {
     mavenCentral()
@@ -23,21 +21,16 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
-// Capture plain strings outside task closures for configuration-cache compatibility.
 def modVersion = project.version.toString()
-def modName = project.archives_base_name.toString()
+def modName    = project.archives_base_name.toString()
 
 processResources {
     inputs.property "version", modVersion
-    filesMatching("fabric.mod.json") {
-        expand "version": modVersion
-    }
+    filesMatching("fabric.mod.json") { expand "version": modVersion }
 }
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
     withSourcesJar()
@@ -60,14 +53,11 @@ loom {
 }
 
 jar {
-    from("LICENSE") {
-        rename { "${it}_${modName}" }
-    }
+    from("LICENSE") { rename { "${it}_${modName}" } }
 }
 
 tasks.named("remapJar") {
     archiveBaseName = modName
     archiveVersion = modVersion
     archiveClassifier = ""
-    archiveFileName = "Skyware.jar"
 }
