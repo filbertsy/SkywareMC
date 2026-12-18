@@ -297,6 +297,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 
 public final class Aimbot {
 
@@ -320,16 +321,15 @@ public final class Aimbot {
     }
 
     private static void tick(MinecraftClient client) {
-        if (!enabled) return;
-        if (client == null || client.player == null || client.world == null) return;
+        if (!enabled || client == null || client.player == null || client.world == null) return;
 
         ClientPlayerEntity player = client.player;
         Entity best = null;
         double bestDistSq = RANGE_SQ;
 
         for (Entity entity : client.world.getEntities()) {
-            if (entity == null || entity == player) continue;
-            if (!entity.isAlive() || !(entity instanceof LivingEntity)) continue;
+            if (entity == null || entity == player || !entity.isAlive()) continue;
+            if (!(entity instanceof LivingEntity)) continue;
 
             boolean isPlayer = entity instanceof PlayerEntity;
             boolean isMob = entity instanceof Monster;
@@ -342,8 +342,7 @@ public final class Aimbot {
             double distSq = player.squaredDistanceTo(entity);
             if (distSq > RANGE_SQ) continue;
 
-            float angle = getAngleToEntity(player, entity);
-            if (angle > fov * 0.5f) continue;
+            if (getAngleToEntity(player, entity) > fov * 0.5f) continue;
 
             if (distSq < bestDistSq) {
                 bestDistSq = distSq;
@@ -357,16 +356,26 @@ public final class Aimbot {
         float smoothFactor = MathHelper.clamp(1.0f - (smoothness / 100.0f), 0.01f, 1.0f);
         float yawDiff = MathHelper.wrapDegrees(ROT[0] - player.getYaw());
         float pitchDiff = ROT[1] - player.getPitch();
+
         player.setYaw(player.getYaw() + yawDiff * smoothFactor);
-        player.setPitch(MathHelper.clamp(player.getPitch() + pitchDiff * smoothFactor, -90.0f, 90.0f));
+        player.setPitch(MathHelper.clamp(
+                player.getPitch() + pitchDiff * smoothFactor, -90.0f, 90.0f
+        ));
+        // Vanilla's next movement update includes the changed yaw/pitch.
     }
 
-    /** Absolute yaw delta between the player's current yaw and the entity. */
+    /** Full 3D angle between the player's look vector and the target direction. */
     private static float getAngleToEntity(ClientPlayerEntity player, Entity target) {
-        double dx = target.getX() - player.getX();
-        double dz = target.getZ() - player.getZ();
-        float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-        return Math.abs(MathHelper.wrapDegrees(targetYaw - player.getYaw()));
+        Vec3d eyePos = player.getEyePos();
+        Vec3d targetPos = target.getPos().add(0.0, target.getHeight() * 0.5, 0.0);
+        Vec3d diff = targetPos.subtract(eyePos);
+
+        if (diff.lengthSquared() < 1.0E-8) return 0.0f;
+
+        Vec3d direction = diff.normalize();
+        Vec3d look = player.getRotationVec(1.0f);
+        double dot = MathHelper.clamp(direction.dotProduct(look), -1.0, 1.0);
+        return (float) Math.toDegrees(Math.acos(dot));
     }
 
     /** Writes {yaw, pitch} into out. */
@@ -391,7 +400,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.Vec3d;
 
 public final class Triggerbot {
 
@@ -402,8 +411,9 @@ public final class Triggerbot {
     public static boolean targetMobs = true;
     public static boolean targetEntities = false;
 
-    private static final double RANGE_BLOCKS = 6.0;
+    private static final double RANGE_BLOCKS = 4.5;
     private static final double RANGE_SQ = RANGE_BLOCKS * RANGE_BLOCKS;
+    private static final double MIN_LOOK_DOT = 0.95; // approximately an 18-degree cone
 
     private static long lastAttackMs = 0L;
 
@@ -415,22 +425,14 @@ public final class Triggerbot {
     }
 
     private static void tick(MinecraftClient client) {
-        if (!enabled) return;
-        if (client == null || client.player == null || client.world == null) return;
+        if (!enabled || client == null || client.player == null || client.world == null) return;
         if (client.interactionManager == null) return;
-        if (!(client.crosshairTarget instanceof EntityHitResult hit)) return;
 
-        Entity target = hit.getEntity();
-        if (target == null || !target.isAlive() || !(target instanceof LivingEntity)) return;
-        if (client.player.squaredDistanceTo(target) > RANGE_SQ) return;
+        Entity target = findTarget(client);
+        if (target == null) return;
 
-        boolean isPlayer = target instanceof PlayerEntity;
-        boolean isMob = target instanceof Monster;
-        boolean isOther = !isPlayer && !isMob;
-
-        if (isPlayer && !targetPlayers) return;
-        if (isMob && !targetMobs) return;
-        if (isOther && !targetEntities) return;
+        // Do not attack before the vanilla attack cooldown is fully charged.
+        if (client.player.getAttackCooldownProgress(0.5f) < 1.0f) return;
 
         long now = System.currentTimeMillis();
         long cpsInterval = (long) (1000.0 / Math.max(1.0, cps));
@@ -440,6 +442,40 @@ public final class Triggerbot {
         client.interactionManager.attackEntity(client.player, target);
         client.player.swingHand(Hand.MAIN_HAND);
         lastAttackMs = now;
+    }
+
+    /** Finds the nearest valid living target within the player's look cone and reach. */
+    private static Entity findTarget(MinecraftClient client) {
+        var player = client.player;
+        Vec3d eyePos = player.getEyePos();
+        Vec3d lookVec = player.getRotationVec(1.0f);
+
+        Entity closest = null;
+        double closestDistSq = RANGE_SQ;
+
+        for (Entity entity : client.world.getEntities()) {
+            if (entity == player || !entity.isAlive() || !(entity instanceof LivingEntity)) continue;
+
+            boolean isPlayer = entity instanceof PlayerEntity;
+            boolean isMob = entity instanceof Monster;
+            boolean isOther = !isPlayer && !isMob;
+
+            if (isPlayer && !targetPlayers) continue;
+            if (isMob && !targetMobs) continue;
+            if (isOther && !targetEntities) continue;
+
+            Vec3d targetPos = entity.getPos().add(0.0, entity.getHeight() * 0.5, 0.0);
+            Vec3d toTarget = targetPos.subtract(eyePos);
+            double distSq = toTarget.lengthSquared();
+            if (distSq < 1.0E-8 || distSq > closestDistSq) continue;
+
+            if (toTarget.normalize().dotProduct(lookVec) < MIN_LOOK_DOT) continue;
+
+            closestDistSq = distSq;
+            closest = entity;
+        }
+
+        return closest;
     }
 }
 FILE
