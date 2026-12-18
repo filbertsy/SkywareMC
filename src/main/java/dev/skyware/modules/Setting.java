@@ -54,8 +54,8 @@ public final class Setting {
     }
 
     public void setInt(int v) {
-        if (v < min) v = min;
-        if (v > max) v = max;
+        if (v < min) v = (int) min;
+        if (v > max) v = (int) max;
         intVal = v;
     }
 

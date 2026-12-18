@@ -36,9 +36,8 @@ public final class AnchorAura extends SkywareModule {
                     if (!client.world.getBlockState(pos).isOf(Blocks.RESPAWN_ANCHOR)) continue;
 
                     // Charge or detonate depending on charge level
-                    int charge = client.world.getBlockState(pos).get(Blocks.RESPAWN_ANCHOR).get(net.minecraft.state.property.Properties.CHARGES) > 0
-                            ? client.world.getBlockState(pos).get(net.minecraft.state.property.Properties.CHARGES)
-                            : 0;
+                    int charge = client.world.getBlockState(pos)
+                            .get(net.minecraft.state.property.Properties.CHARGES);
 
                     if (charge > 0) {
                         // Detonate: interact with an empty hand

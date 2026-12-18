@@ -2,8 +2,9 @@ package dev.skyware.modules.combat;
 
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.EquippableComponent;
 import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.SlotActionType;
 
@@ -27,7 +28,7 @@ public final class AutoArmor extends SkywareModule {
                     armorSlotId,
                     SlotActionType.SWAP,
                     client.player);
-            return; // one equip per tick
+            return;
         }
     }
 
@@ -46,10 +47,15 @@ public final class AutoArmor extends SkywareModule {
         int bestScore = -1;
         for (int i = 0; i < 36; i++) {
             ItemStack stack = client.player.getInventory().getStack(i);
-            if (!(stack.getItem() instanceof ArmorItem armor)) continue;
-            if (!armor.getSlotType().equals(slot)) continue;
-            int score = armor.getProtection();
-            if (score > bestScore) { bestScore = score; best = i; }
+            EquippableComponent equippable = stack.get(DataComponentTypes.EQUIPPABLE);
+            if (equippable == null || equippable.slot() != slot) continue;
+
+            // Prefer the piece with the most remaining durability.
+            int score = stack.getMaxDamage() - stack.getDamage();
+            if (score > bestScore) {
+                bestScore = score;
+                best = i;
+            }
         }
         return best;
     }
