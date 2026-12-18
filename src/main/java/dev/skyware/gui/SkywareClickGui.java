@@ -350,3 +350,4 @@ public final class SkywareClickGui extends Screen {
     @Override public boolean shouldCloseOnEsc() { return false; }
     @Override public boolean shouldPause() { return false; }
 }
+
