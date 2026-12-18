@@ -247,7 +247,8 @@ public final class SkywareClickGui extends Screen {
     @Override public boolean shouldPause(){return false;}
 }
 FILE
-cat > src/main/java/dev/skyware/gui/SkywareNotifications.java <<'FILE'package dev.skyware.gui;
+cat > src/main/java/dev/skyware/gui/SkywareNotifications.java <<'FILE'
+package dev.skyware.gui;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
