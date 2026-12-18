@@ -1,6 +1,7 @@
 package dev.skyware;
 import dev.skyware.gui.SkywareClickGui;
 import dev.skyware.gui.SkywareNotifications;
+import dev.skyware.modules.Aimbot;
 import dev.skyware.modules.Triggerbot;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -13,6 +14,7 @@ public final class SkywareClient implements ClientModInitializer {
     @Override public void onInitializeClient() {
         SkywareNotifications.initialize();
         Triggerbot.initialize();
+        Aimbot.initialize();
         SkywareNotifications.show("Skyware loaded.");
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.skyware.open_gui", InputUtil.Type.KEYSYM,

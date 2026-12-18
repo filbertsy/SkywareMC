@@ -1,4 +1,5 @@
 package dev.skyware.gui;
+import dev.skyware.modules.Aimbot;
 import dev.skyware.modules.Triggerbot;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
@@ -27,7 +28,7 @@ public final class SkywareClickGui extends Screen {
     private long closingAt=-1L;
     public SkywareClickGui(){
         super(Text.literal("Skyware"));
-        modules.put("Combat",List.of("Triggerbot"));
+        modules.put("Combat",List.of("Aimbot","Triggerbot"));
         modules.put("Movement",List.of("Movement HUD","Sprint Status"));
         modules.put("Player",List.of("Coordinates","Session Info"));
         modules.put("Visuals",List.of("Crosshair","Keystrokes","FPS Display"));
@@ -50,13 +51,45 @@ public final class SkywareClickGui extends Screen {
     private void loadStates(){
         Path path=statePath();if(!Files.isRegularFile(path))return;Properties p=new Properties();
         try(var in=Files.newInputStream(path)){p.load(in);for(String name:enabled.keySet())enabled.put(name,Boolean.parseBoolean(p.getProperty(name,"false")));
-            Triggerbot.enabled=enabled.getOrDefault("Triggerbot",false);}
-        catch(IOException e){System.err.println("[Skyware] Could not load settings: "+e.getMessage());}
+            Triggerbot.enabled=enabled.getOrDefault("Triggerbot",false);
+            Triggerbot.cps=Float.parseFloat(p.getProperty("Triggerbot.cps","10.0"));
+            Triggerbot.delay=Float.parseFloat(p.getProperty("Triggerbot.delay","50.0"));
+            Triggerbot.targetPlayers=Boolean.parseBoolean(p.getProperty("Triggerbot.targetPlayers","true"));
+            Triggerbot.targetMobs=Boolean.parseBoolean(p.getProperty("Triggerbot.targetMobs","true"));
+            Triggerbot.targetEntities=Boolean.parseBoolean(p.getProperty("Triggerbot.targetEntities","false"));
+            Aimbot.enabled=enabled.getOrDefault("Aimbot",false);
+            Aimbot.smoothness=Float.parseFloat(p.getProperty("Aimbot.smoothness","50.0"));
+            Aimbot.fov=Float.parseFloat(p.getProperty("Aimbot.fov","90.0"));
+            Aimbot.targetPlayers=Boolean.parseBoolean(p.getProperty("Aimbot.targetPlayers","true"));
+            Aimbot.targetMobs=Boolean.parseBoolean(p.getProperty("Aimbot.targetMobs","true"));
+            Aimbot.targetEntities=Boolean.parseBoolean(p.getProperty("Aimbot.targetEntities","false"));
+        }catch(IOException e){System.err.println("[Skyware] Could not load settings: "+e.getMessage());}
     }
     private void saveStates(){
         Path path=statePath();Properties p=new Properties();enabled.forEach((name,value)->p.setProperty(name,Boolean.toString(value)));
+        p.setProperty("Triggerbot.cps",Float.toString(Triggerbot.cps));
+        p.setProperty("Triggerbot.delay",Float.toString(Triggerbot.delay));
+        p.setProperty("Triggerbot.targetPlayers",Boolean.toString(Triggerbot.targetPlayers));
+        p.setProperty("Triggerbot.targetMobs",Boolean.toString(Triggerbot.targetMobs));
+        p.setProperty("Triggerbot.targetEntities",Boolean.toString(Triggerbot.targetEntities));
+        p.setProperty("Aimbot.smoothness",Float.toString(Aimbot.smoothness));
+        p.setProperty("Aimbot.fov",Float.toString(Aimbot.fov));
+        p.setProperty("Aimbot.targetPlayers",Boolean.toString(Aimbot.targetPlayers));
+        p.setProperty("Aimbot.targetMobs",Boolean.toString(Aimbot.targetMobs));
+        p.setProperty("Aimbot.targetEntities",Boolean.toString(Aimbot.targetEntities));
         try{Files.createDirectories(path.getParent());try(var out=Files.newOutputStream(path)){p.store(out,"Skyware module states");}}
         catch(IOException e){System.err.println("[Skyware] Could not save settings: "+e.getMessage());}
+    }
+    private void drawButton(DrawContext c,int x,int y,int w,int h,String text,int mx,int my){
+        boolean hover=mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
+        c.fill(x,y,x+w,y+h,hover?SURFACE_HOVER:BORDER);
+        c.drawText(textRenderer,text,x+w/2-textRenderer.getWidth(text)/2,y+h/2-4,WHITE,false);
+    }
+    private void drawToggle(DrawContext c,int x,int y,int w,int h,String text,boolean active,int mx,int my){
+        boolean hover=mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
+        int bg=active?0xFF16485A:(hover?SURFACE_HOVER:BORDER);int fg=active?CYAN:WHITE;
+        c.fill(x,y,x+w,y+h,bg);
+        c.drawText(textRenderer,text,x+w/2-textRenderer.getWidth(text)/2,y+h/2-4,fg,false);
     }
     @Override public void render(DrawContext c,int mx,int my,float delta){
         super.render(c,mx,my,delta);long now=System.currentTimeMillis();
@@ -76,9 +109,28 @@ public final class SkywareClickGui extends Screen {
         int x=l+sw+19;c.drawText(textRenderer,selectedCategory.toUpperCase(),x,t+16,CYAN,false);
         c.drawText(textRenderer,mono("MODULES  /  "+modules.get(selectedCategory).size()),x,t+30,MUTED,false);c.fill(x,t+44,r-15,t+45,BORDER);
         int y=t+57;
-        for(String module:modules.get(selectedCategory)){boolean active=enabled.getOrDefault(module,false);int rr=r-15,h=39;
+        for(String module:modules.get(selectedCategory)){boolean active=enabled.getOrDefault(module,false);int rr=r-15,h=(module.equals("Triggerbot")||module.equals("Aimbot"))?90:39;
             boolean hover=ux>=x&&ux<=rr&&uy>=y&&uy<=y+h;c.fill(x,y,rr,y+h,hover?SURFACE_HOVER:SURFACE);c.fill(x,y,x+1,y+h,active?CYAN:BORDER);
-            c.drawText(textRenderer,module,x+10,y+7,WHITE,false);c.drawText(textRenderer,mono("CLIENT DISPLAY"),x+10,y+22,MUTED,false);
+            c.drawText(textRenderer,module,x+10,y+7,WHITE,false);
+            if(module.equals("Triggerbot")){
+                c.drawText(textRenderer,mono("CPS: "+(int)Triggerbot.cps),x+10,y+25,MUTED,false);
+                drawButton(c,x+80,y+22,20,12,"-",ux,uy);drawButton(c,x+105,y+22,20,12,"+",ux,uy);
+                c.drawText(textRenderer,mono("DLY: "+(int)Triggerbot.delay+"ms"),x+10,y+45,MUTED,false);
+                drawButton(c,x+80,y+42,20,12,"-",ux,uy);drawButton(c,x+105,y+42,20,12,"+",ux,uy);
+                drawToggle(c,x+10,y+65,45,12,"Players",Triggerbot.targetPlayers,ux,uy);
+                drawToggle(c,x+60,y+65,40,12,"Mobs",Triggerbot.targetMobs,ux,uy);
+                drawToggle(c,x+105,y+65,55,12,"Entities",Triggerbot.targetEntities,ux,uy);
+            } else if(module.equals("Aimbot")){
+                c.drawText(textRenderer,mono("SMTH: "+(int)Aimbot.smoothness+"%"),x+10,y+25,MUTED,false);
+                drawButton(c,x+80,y+22,20,12,"-",ux,uy);drawButton(c,x+105,y+22,20,12,"+",ux,uy);
+                c.drawText(textRenderer,mono("FOV: "+(int)Aimbot.fov),x+10,y+45,MUTED,false);
+                drawButton(c,x+80,y+42,20,12,"-",ux,uy);drawButton(c,x+105,y+42,20,12,"+",ux,uy);
+                drawToggle(c,x+10,y+65,45,12,"Players",Aimbot.targetPlayers,ux,uy);
+                drawToggle(c,x+60,y+65,40,12,"Mobs",Aimbot.targetMobs,ux,uy);
+                drawToggle(c,x+105,y+65,55,12,"Entities",Aimbot.targetEntities,ux,uy);
+            } else {
+                c.drawText(textRenderer,mono("CLIENT DISPLAY"),x+10,y+22,MUTED,false);
+            }
             int tx=rr-37,ty=y+12;c.fill(tx,ty,tx+25,ty+13,active?0xFF16485A:0xFF263345);int kx=active?tx+14:tx+2;
             c.fill(kx,ty+2,kx+9,ty+11,active?CYAN:0xFF8796A8);y+=h+8;}
         c.drawText(textRenderer,mono("SKYWARE  /  MODULE SETTINGS"),x,b-17,MUTED,false);c.getMatrices().pop();
@@ -90,18 +142,31 @@ public final class SkywareClickGui extends Screen {
         int pw=Math.min(472,width-32),l=width/2-pw/2,t=height/2-Math.min(292,height-32)/2,sw=116,ny=t+62;
         for(String cat:categories){if(ux>=l+10&&ux<=l+sw-10&&uy>=ny-4&&uy<=ny+20){selectedCategory=cat;return true;}ny+=29;}
         int x=l+sw+19,y=t+57,rr=l+pw-15;
-        for(String module:modules.get(selectedCategory)){int h=module.equals("Triggerbot")?70:39;
+        for(String module:modules.get(selectedCategory)){int h=(module.equals("Triggerbot")||module.equals("Aimbot"))?90:39;
             if(ux>=x&&ux<=rr&&uy>=y&&uy<=y+h){
+                boolean handledSetting=false;
                 if(module.equals("Triggerbot")){
-                    int bx1=x+80,bx2=x+105,by1=y+22,by2=y+42;
-                    if(ux>=bx1&&ux<=bx1+20&&uy>=by1&&uy<=by1+12){Triggerbot.cps=Math.max(1.0f,Triggerbot.cps-1.0f);return true;}
-                    if(ux>=bx2&&ux<=bx2+20&&uy>=by1&&uy<=by1+12){Triggerbot.cps=Math.min(20.0f,Triggerbot.cps+1.0f);return true;}
-                    if(ux>=bx1&&ux<=bx1+20&&uy>=by2&&uy<=by2+12){Triggerbot.delay=Math.max(0.0f,Triggerbot.delay-10.0f);return true;}
-                    if(ux>=bx2&&ux<=bx2+20&&uy>=by2&&uy<=by2+12){Triggerbot.delay=Math.min(2000.0f,Triggerbot.delay+10.0f);return true;}
+                    if(ux>=x+80&&ux<=x+100&&uy>=y+22&&uy<=y+34){Triggerbot.cps=Math.max(1.0f,Triggerbot.cps-1.0f);handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+125&&uy>=y+22&&uy<=y+34){Triggerbot.cps=Math.min(20.0f,Triggerbot.cps+1.0f);handledSetting=true;}
+                    else if(ux>=x+80&&ux<=x+100&&uy>=y+42&&uy<=y+54){Triggerbot.delay=Math.max(0.0f,Triggerbot.delay-10.0f);handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+125&&uy>=y+42&&uy<=y+54){Triggerbot.delay=Math.min(2000.0f,Triggerbot.delay+10.0f);handledSetting=true;}
+                    else if(ux>=x+10&&ux<=x+55&&uy>=y+65&&uy<=y+77){Triggerbot.targetPlayers=!Triggerbot.targetPlayers;handledSetting=true;}
+                    else if(ux>=x+60&&ux<=x+100&&uy>=y+65&&uy<=y+77){Triggerbot.targetMobs=!Triggerbot.targetMobs;handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+160&&uy>=y+65&&uy<=y+77){Triggerbot.targetEntities=!Triggerbot.targetEntities;handledSetting=true;}
+                } else if(module.equals("Aimbot")){
+                    if(ux>=x+80&&ux<=x+100&&uy>=y+22&&uy<=y+34){Aimbot.smoothness=Math.max(1.0f,Aimbot.smoothness-5.0f);handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+125&&uy>=y+22&&uy<=y+34){Aimbot.smoothness=Math.min(100.0f,Aimbot.smoothness+5.0f);handledSetting=true;}
+                    else if(ux>=x+80&&ux<=x+100&&uy>=y+42&&uy<=y+54){Aimbot.fov=Math.max(10.0f,Aimbot.fov-5.0f);handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+125&&uy>=y+42&&uy<=y+54){Aimbot.fov=Math.min(180.0f,Aimbot.fov+5.0f);handledSetting=true;}
+                    else if(ux>=x+10&&ux<=x+55&&uy>=y+65&&uy<=y+77){Aimbot.targetPlayers=!Aimbot.targetPlayers;handledSetting=true;}
+                    else if(ux>=x+60&&ux<=x+100&&uy>=y+65&&uy<=y+77){Aimbot.targetMobs=!Aimbot.targetMobs;handledSetting=true;}
+                    else if(ux>=x+105&&ux<=x+160&&uy>=y+65&&uy<=y+77){Aimbot.targetEntities=!Aimbot.targetEntities;handledSetting=true;}
                 }
-                enabled.put(module,!enabled.getOrDefault(module,false));
-                if(module.equals("Triggerbot"))Triggerbot.enabled=enabled.get(module);
-                saveStates();SkywareNotifications.show(module+(enabled.get(module)?" enabled":" disabled"));return true;
+                if(handledSetting){saveStates();return true;}
+                boolean was=enabled.getOrDefault(module,false);enabled.put(module,!was);
+                if(module.equals("Triggerbot"))Triggerbot.enabled=!was;
+                if(module.equals("Aimbot"))Aimbot.enabled=!was;
+                saveStates();SkywareNotifications.show(module+(!was?" enabled":" disabled"));return true;
             }y+=h+8;}
         return super.mouseClicked(mx,my,button);
     }
