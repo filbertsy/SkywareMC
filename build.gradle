@@ -23,10 +23,14 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 }
 
+// Capture plain strings outside task closures for configuration-cache compatibility.
+def modVersion = project.version.toString()
+def modName = project.archives_base_name.toString()
+
 processResources {
-    inputs.property "version", project.version
+    inputs.property "version", modVersion
     filesMatching("fabric.mod.json") {
-        expand "version": project.version
+        expand "version": modVersion
     }
 }
 
@@ -57,12 +61,12 @@ loom {
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.base.archivesName.get()}" }
+        rename { "${it}_${modName}" }
     }
 }
 
 tasks.named("remapJar") {
-    archiveBaseName = project.archives_base_name
-    archiveVersion = project.mod_version
+    archiveBaseName = modName
+    archiveVersion = modVersion
     archiveClassifier = ""
 }
