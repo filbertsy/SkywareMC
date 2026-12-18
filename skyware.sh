@@ -33,6 +33,7 @@ mkdir -p \
   src/main/java/dev/skyware/modules/combat \
   src/main/java/dev/skyware/packet \
   src/main/java/dev/skyware/mixin \
+  src/main/java/dev/skyware/state \
   src/main/resources/assets/skyware/lang \
   gradle/wrapper
 
@@ -645,7 +646,7 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Reach.java <<'FILE'
 package dev.skyware.modules.combat;
 
-import dev.skyware.mixin.ReachState;
+import dev.skyware.state.ReachState;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -713,7 +714,7 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Criticals.java <<'FILE'
 package dev.skyware.modules.combat;
 
-import dev.skyware.mixin.CriticalsState;
+import dev.skyware.state.CriticalsState;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 
@@ -1284,7 +1285,7 @@ FILE
 cat > src/main/java/dev/skyware/modules/combat/Hitbox.java <<'FILE'
 package dev.skyware.modules.combat;
 
-import dev.skyware.mixin.HitboxState;
+import dev.skyware.state.HitboxState;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
@@ -2343,8 +2344,8 @@ cat > src/main/resources/skyware.mixins.json <<'FILE'
 }
 FILE
 
-cat > src/main/java/dev/skyware/mixin/ReachState.java <<'FILE'
-package dev.skyware.mixin;
+cat > src/main/java/dev/skyware/state/ReachState.java <<'FILE'
+package dev.skyware.state;
 
 /** Shared state read by PlayerEntityMixin. Set by the Reach module. */
 public final class ReachState {
@@ -2353,8 +2354,8 @@ public final class ReachState {
 }
 FILE
 
-cat > src/main/java/dev/skyware/mixin/HitboxState.java <<'FILE'
-package dev.skyware.mixin;
+cat > src/main/java/dev/skyware/state/HitboxState.java <<'FILE'
+package dev.skyware.state;
 
 /** Shared state read by EntityMixin. Set by the Hitbox module. */
 public final class HitboxState {
@@ -2363,8 +2364,8 @@ public final class HitboxState {
 }
 FILE
 
-cat > src/main/java/dev/skyware/mixin/CriticalsState.java <<'FILE'
-package dev.skyware.mixin;
+cat > src/main/java/dev/skyware/state/CriticalsState.java <<'FILE'
+package dev.skyware.state;
 
 /** Shared state read by MinecraftClientMixin. Set by the Criticals module. */
 public final class CriticalsState {
