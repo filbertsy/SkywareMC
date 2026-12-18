@@ -21,8 +21,6 @@ public final class ModuleRegistry {
         // ---- Combat ----
         add(new KillAura());
         add(new AutoClicker());
-        add(new AimbotModule());
-        add(new TriggerbotModule());
         add(new Reach());
         add(new Velocity());
         add(new Criticals());
