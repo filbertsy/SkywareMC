@@ -2109,7 +2109,7 @@ public final class SkywareClickGui extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (mouseX < moduleX || mouseX > moduleX + MODULE_W || mouseY < listTop || mouseY > listBottom) return false;
         if (maxScroll <= 0) return false;
-        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset - vertical * 22));
+        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset + vertical * 22));
         return true;
     }
 
