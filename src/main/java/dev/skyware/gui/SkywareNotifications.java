@@ -30,7 +30,9 @@ public final class SkywareNotifications {
             float enter=easeOut(elapsed/(float)ENTER_MS),exit=elapsed<=DURATION_MS?0F:easeIn((elapsed-DURATION_MS)/(float)EXIT_MS);
             int x=target+(int)(24F*(1F-enter)+(w+30F)*exit);
             c.fill(x,y,x+w,y+h,BACKGROUND);c.fill(x,y,x+2,y+h,BORDER);c.fill(x+2,y,x+w,y+1,0xFF26374A);
-            c.drawText(renderer,mono("SKYWARE"),x+8,y+5,BORDER,false);c.drawText(renderer,n.message,x+8,y+17,TEXT,false);
+            c.drawText(renderer,mono("SKYWARE"),x+8,y+5,BORDER,false);
+            String visibleMessage=renderer.trimToWidth(n.message,w-16);
+            c.drawText(renderer,visibleMessage,x+8,y+17,TEXT,false);
             int pw=Math.max(0,(int)((w-4)*(1.0-Math.min(1.0,elapsed/(double)DURATION_MS))));
             c.fill(x+2,y+h-2,x+2+pw,y+h-1,MUTED);y-=7;
         }
