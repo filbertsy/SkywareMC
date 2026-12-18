@@ -150,6 +150,7 @@ tasks.named("remapJar") {
     archiveBaseName = modName
     archiveVersion = modVersion
     archiveClassifier = ""
+    archiveFileName = "Skyware.jar"
 }
 FILE
 
