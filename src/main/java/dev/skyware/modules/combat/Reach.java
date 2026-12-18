@@ -1,6 +1,6 @@
 package dev.skyware.modules.combat;
 
-import dev.skyware.mixin.ReachState;
+import dev.skyware.state.ReachState;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
