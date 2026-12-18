@@ -31,12 +31,12 @@ public final class SkywareClickGui extends Screen {
     private static float easeOut(float v){float t=Math.max(0F,Math.min(1F,v));return 1F-(float)Math.pow(1F-t,3);}
     private static Text mono(String s){return Text.literal(s).setStyle(Style.EMPTY.withFont(Identifier.of("minecraft","uniform")));}
     @Override public void render(DrawContext c,int mx,int my,float delta){
+        super.render(c,mx,my,delta);
         long now=System.currentTimeMillis();
         float op=easeOut((now-openedAt)/(float)OPEN_MS),cp=closingAt<0?0F:Math.min(1F,(now-closingAt)/(float)CLOSE_MS);
         float visibility=closingAt<0?op:1F-easeOut(cp);
         int cx=width/2,cy=height/2,pw=Math.min(472,width-32),ph=Math.min(292,height-32);
         int l=cx-pw/2,t=cy-ph/2,r=l+pw,b=t+ph;
-        c.fill(0,0,width,height,BACKDROP);
         float scale=.965F+.035F*visibility;
         c.getMatrices().push();c.getMatrices().translate(cx,cy,0);c.getMatrices().scale(scale,scale,1);c.getMatrices().translate(-cx,-cy,0);
         c.fill(l,t,r,b,WINDOW);c.fill(l,t,r,t+1,BORDER);c.fill(l,t,l+1,b,BORDER);c.fill(r-1,t,r,b,BORDER);c.fill(l,b-1,r,b,BORDER);
@@ -55,7 +55,7 @@ public final class SkywareClickGui extends Screen {
         c.drawText(textRenderer,mono("MODULES  /  "+modules.get(selectedCategory).size()),x,t+30,MUTED,false);c.fill(x,t+44,r-15,t+45,BORDER);
         float progress=easeOut((now-categoryChangedAt)/170F);int slide=(int)((1F-progress)*9F),y=t+57+slide;
         for(String module:modules.get(selectedCategory)){
-            boolean active=enabled.getOrDefault(module,false),hover=mx>=x&&mx<=r-15&&my>=y-slide&&my<=y-slide+39;
+            boolean active=enabled.getOrDefault(module,false),hover=mx>=x&&mx<=r-15&&my>=y&&my<=y+39;
             int rr=r-15;c.fill(x,y,rr,y+39,hover?SURFACE_HOVER:SURFACE);c.fill(x,y,x+1,y+39,active?CYAN:BORDER);
             c.drawText(textRenderer,module,x+10,y+7,WHITE,false);c.drawText(textRenderer,mono("VISUAL MODULE"),x+10,y+22,MUTED,false);
             int tx=rr-37,ty=y+12;c.fill(tx,ty,tx+25,ty+13,active?0xFF16485A:0xFF263345);
@@ -63,13 +63,17 @@ public final class SkywareClickGui extends Screen {
         }
         c.drawText(textRenderer,mono("SKYWARE  /  LOCAL UI PREVIEW"),x,b-17,MUTED,false);c.getMatrices().pop();
         if(closingAt>=0&&now-closingAt>=CLOSE_MS){MinecraftClient.getInstance().setScreen(null);return;}
-        super.render(c,mx,my,delta);
+    }
+    @Override public void renderBackground(DrawContext context,int mouseX,int mouseY,float delta){
+        context.fill(0,0,width,height,BACKDROP);
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
         if(button!=0||closingAt>=0)return super.mouseClicked(mx,my,button);
         int pw=Math.min(472,width-32),ph=Math.min(292,height-32),l=width/2-pw/2,t=height/2-ph/2,sw=116,ny=t+62;
         for(String cat:categories){if(mx>=l+10&&mx<=l+sw-10&&my>=ny-4&&my<=ny+20){selectedCategory=cat;categoryChangedAt=System.currentTimeMillis();return true;}ny+=29;}
-        int x=l+sw+19,y=t+57;
+        float progress=easeOut((System.currentTimeMillis()-categoryChangedAt)/170F);
+        int slide=(int)((1F-progress)*9F);
+        int x=l+sw+19,y=t+57+slide;
         for(String module:modules.get(selectedCategory)){if(mx>=x&&mx<=l+pw-15&&my>=y&&my<=y+39){boolean was=enabled.getOrDefault(module,false);enabled.put(module,!was);SkywareNotifications.show(module+(was?" disabled":" enabled"));return true;}y+=47;}
         return super.mouseClicked(mx,my,button);
     }
