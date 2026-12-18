@@ -3,6 +3,7 @@ package dev.skyware.modules.combat;
 import dev.skyware.modules.Setting;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
+import dev.skyware.mixin.MinecraftClientInvoker;
 
 public final class AutoClicker extends SkywareModule {
 
@@ -39,7 +40,7 @@ public final class AutoClicker extends SkywareModule {
         if (lastLeft == 0L || now - lastLeft >= interval) {
             // doAttack() performs the same attack path as a normal left click.
             // Setting the key's pressed flag again does not create another click.
-            client.doAttack();
+            ((MinecraftClientInvoker) (Object) client).skyware$invokeDoAttack();
             lastLeft = now;
         }
     }
