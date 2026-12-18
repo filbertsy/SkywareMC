@@ -1,4 +1,5 @@
 package dev.skyware.gui;
+import dev.skyware.modules.Triggerbot;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -21,7 +22,7 @@ public final class SkywareClickGui extends Screen {
     private long openedAt=System.currentTimeMillis(),categoryChangedAt=openedAt,closingAt=-1L;
     public SkywareClickGui(){
         super(Text.literal("Skyware"));
-        modules.put("Combat",List.of("Targeting Demo","Aim Lab Overlay","Click Test"));
+        modules.put("Combat",List.of("Triggerbot","Targeting Demo","Aim Lab Overlay","Click Test"));
         modules.put("Movement",List.of("Movement HUD","Sprint Status"));
         modules.put("Player",List.of("Coordinates","Session Info"));
         modules.put("Visuals",List.of("Crosshair","Keystrokes","FPS Display"));
@@ -30,6 +31,11 @@ public final class SkywareClickGui extends Screen {
     }
     private static float easeOut(float v){float t=Math.max(0F,Math.min(1F,v));return 1F-(float)Math.pow(1F-t,3);}
     private static Text mono(String s){return Text.literal(s).setStyle(Style.EMPTY.withFont(Identifier.of("minecraft","uniform")));}
+    private void drawButton(DrawContext c,int x,int y,int w,int h,String text,int mx,int my){
+        boolean hover=mx>=x&&mx<=x+w&&my>=y&&my<=y+h;
+        c.fill(x,y,x+w,y+h,hover?SURFACE_HOVER:BORDER);
+        c.drawText(textRenderer,text,x+w/2-textRenderer.getWidth(text)/2,y+h/2-4,WHITE,false);
+    }
     @Override public void render(DrawContext c,int mx,int my,float delta){
         super.render(c,mx,my,delta);
         long now=System.currentTimeMillis();
@@ -55,11 +61,26 @@ public final class SkywareClickGui extends Screen {
         c.drawText(textRenderer,mono("MODULES  /  "+modules.get(selectedCategory).size()),x,t+30,MUTED,false);c.fill(x,t+44,r-15,t+45,BORDER);
         float progress=easeOut((now-categoryChangedAt)/170F);int slide=(int)((1F-progress)*9F),y=t+57+slide;
         for(String module:modules.get(selectedCategory)){
-            boolean active=enabled.getOrDefault(module,false),hover=mx>=x&&mx<=r-15&&my>=y&&my<=y+39;
-            int rr=r-15;c.fill(x,y,rr,y+39,hover?SURFACE_HOVER:SURFACE);c.fill(x,y,x+1,y+39,active?CYAN:BORDER);
-            c.drawText(textRenderer,module,x+10,y+7,WHITE,false);c.drawText(textRenderer,mono("VISUAL MODULE"),x+10,y+22,MUTED,false);
+            boolean active=enabled.getOrDefault(module,false);
+            int moduleHeight=module.equals("Triggerbot")?70:39;
+            int rr=r-15;
+            boolean hover=mx>=x&&mx<=rr&&my>=y&&my<=y+moduleHeight;
+            c.fill(x,y,rr,y+moduleHeight,hover?SURFACE_HOVER:SURFACE);c.fill(x,y,x+1,y+moduleHeight,active?CYAN:BORDER);
+            c.drawText(textRenderer,module,x+10,y+7,WHITE,false);
+            if(module.equals("Triggerbot")){
+                c.drawText(textRenderer,mono("CPS: "+(int)Triggerbot.cps),x+10,y+25,MUTED,false);
+                int btnW=20,btnH=12,bx1=x+80,bx2=x+105,by1=y+22;
+                drawButton(c,bx1,by1,btnW,btnH,"-",mx,my);
+                drawButton(c,bx2,by1,btnW,btnH,"+",mx,my);
+                c.drawText(textRenderer,mono("DLY: "+(int)Triggerbot.delay+"ms"),x+10,y+45,MUTED,false);
+                int by2=y+42;
+                drawButton(c,bx1,by2,btnW,btnH,"-",mx,my);
+                drawButton(c,bx2,by2,btnW,btnH,"+",mx,my);
+            } else {
+                c.drawText(textRenderer,mono("VISUAL MODULE"),x+10,y+22,MUTED,false);
+            }
             int tx=rr-37,ty=y+12;c.fill(tx,ty,tx+25,ty+13,active?0xFF16485A:0xFF263345);
-            int kx=active?tx+14:tx+2;c.fill(kx,ty+2,kx+9,ty+11,active?CYAN:0xFF8796A8);y+=47;
+            int kx=active?tx+14:tx+2;c.fill(kx,ty+2,kx+9,ty+11,active?CYAN:0xFF8796A8);y+=moduleHeight+8;
         }
         c.drawText(textRenderer,mono("SKYWARE  /  LOCAL UI PREVIEW"),x,b-17,MUTED,false);c.getMatrices().pop();
         if(closingAt>=0&&now-closingAt>=CLOSE_MS){MinecraftClient.getInstance().setScreen(null);return;}
@@ -74,7 +95,24 @@ public final class SkywareClickGui extends Screen {
         float progress=easeOut((System.currentTimeMillis()-categoryChangedAt)/170F);
         int slide=(int)((1F-progress)*9F);
         int x=l+sw+19,y=t+57+slide;
-        for(String module:modules.get(selectedCategory)){if(mx>=x&&mx<=l+pw-15&&my>=y&&my<=y+39){boolean was=enabled.getOrDefault(module,false);enabled.put(module,!was);SkywareNotifications.show(module+(was?" disabled":" enabled"));return true;}y+=47;}
+        for(String module:modules.get(selectedCategory)){
+            int moduleHeight=module.equals("Triggerbot")?70:39;
+            if(mx>=x&&mx<=l+pw-15&&my>=y&&my<=y+moduleHeight){
+                int btnW=20,btnH=12,bx1=x+80,bx2=x+105,by1=y+22,by2=y+42;
+                if(module.equals("Triggerbot")){
+                    if(mx>=bx1&&mx<=bx1+btnW&&my>=by1&&my<=by1+btnH){Triggerbot.cps=Math.max(1.0f,Triggerbot.cps-1.0f);return true;}
+                    if(mx>=bx2&&mx<=bx2+btnW&&my>=by1&&my<=by1+btnH){Triggerbot.cps=Math.min(20.0f,Triggerbot.cps+1.0f);return true;}
+                    if(mx>=bx1&&mx<=bx1+btnW&&my>=by2&&my<=by2+btnH){Triggerbot.delay=Triggerbot.delay<=10.0f?0.1f:Triggerbot.delay-10.0f;return true;}
+                    if(mx>=bx2&&mx<=bx2+btnW&&my>=by2&&my<=by2+btnH){Triggerbot.delay=Math.min(2000.0f,Triggerbot.delay+10.0f);return true;}
+                }
+                boolean was=enabled.getOrDefault(module,false);
+                enabled.put(module,!was);
+                if(module.equals("Triggerbot"))Triggerbot.enabled=!was;
+                SkywareNotifications.show(module+(was?" disabled":" enabled"));
+                return true;
+            }
+            y+=moduleHeight+8;
+        }
         return super.mouseClicked(mx,my,button);
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
