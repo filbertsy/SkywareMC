@@ -1,6 +1,7 @@
 package dev.skyware.gui;
 
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.HudLayerRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.IdentifiedLayer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -25,7 +26,9 @@ public final class SkywareNotifications {
     private SkywareNotifications() {}
 
     public static void initialize() {
-        HudElementRegistry.addLast(LAYER_ID, (context, tickCounter) -> render(context));
+        HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
+                layeredDrawer.attachLayerAfter(IdentifiedLayer.MISC_OVERLAYS, LAYER_ID,
+                        (context, tickCounter) -> render(context)));
     }
 
     public static void show(String message) {
