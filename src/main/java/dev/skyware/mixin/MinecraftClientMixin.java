@@ -1,5 +1,7 @@
 package dev.skyware.mixin;
 
+import dev.skyware.state.CriticalsState;
+
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
