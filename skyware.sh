@@ -2103,6 +2103,18 @@ public final class SkywareClickGui extends Screen {
             c.disableScissor();
             cachedContentHeight = contentHeight;
 
+            // Visible scrollbar so the full module list is discoverable.
+            int visibleHeight = Math.max(1, listBottom - listTop);
+            int maxScroll = Math.max(0, contentHeight - visibleHeight);
+            if (maxScroll > 0) {
+                int trackX = rr - 2;
+                int thumbHeight = Math.max(18, visibleHeight * visibleHeight / Math.max(visibleHeight, contentHeight));
+                int thumbTravel = visibleHeight - thumbHeight;
+                int thumbY = listTop + (int) ((scrollOffset / (double) maxScroll) * thumbTravel);
+                c.fill(trackX, listTop, trackX + 2, listBottom, BORDER);
+                c.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, CYAN);
+            }
+
             c.drawText(textRenderer, mono("SKYWARE  /  MODULE SETTINGS"), x, bottom - 17, MUTED, false);
         } finally {
             c.getMatrices().pop();
@@ -2119,10 +2131,16 @@ public final class SkywareClickGui extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
         if (cachedContentHeight <= 0) return false;
+        double[] mouse = logicalMouse(mx, my, System.currentTimeMillis());
+        int x = cachedLeft + SIDEBAR_W + PAD;
+        int right = cachedLeft + cachedWindowW - 15;
+        if (mouse[0] < x || mouse[0] > right
+                || mouse[1] < cachedListTop || mouse[1] > cachedListBottom) return false;
+
         int visible = Math.max(1, cachedListBottom - cachedListTop);
-        int maxScroll = Math.max(0, cachedContentHeight - visible + 8);
+        int maxScroll = Math.max(0, cachedContentHeight - visible);
         if (maxScroll <= 0) return false;
-        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset - vertical * 16));
+        scrollOffset = (int) Math.max(0, Math.min(maxScroll, scrollOffset - vertical * 32));
         return true;
     }
 
