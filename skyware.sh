@@ -7,7 +7,7 @@ if [[ ! -d .git || ! -d .github/workflows || ! -f skyware.sh ]]; then
   exit 1
 fi
 find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name skyware.sh -exec rm -rf -- {} +
-mkdir -p src/main/java/dev/skyware/gui src/main/resources
+mkdir -p src/main/java/dev/skyware/gui src/main/java/dev/skyware/modules src/main/resources
 cat > settings.gradle <<'FILE'
 pluginManagement {
     repositories {
@@ -98,8 +98,40 @@ public final class SkywareClient implements ClientModInitializer {
     }
 }
 FILE
+cat > src/main/java/dev/skyware/modules/Triggerbot.java <<'FILE'
+package dev.skyware.modules;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.hit.EntityHitResult;
+public final class Triggerbot {
+    public static boolean enabled = false;
+    public static float cps = 10.0f;
+    public static float delay = 50.0f;
+    private static long lastAttack = 0;
+    private Triggerbot(){}
+    public static void initialize() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (!enabled || client.player == null || client.world == null || client.crosshairTarget == null) return;
+            if (!(client.crosshairTarget instanceof EntityHitResult eht)) return;
+            Entity target = eht.getEntity();
+            if (!(target instanceof LivingEntity) || !target.isAlive()) return;
+            if (client.player.squaredDistanceTo(target) > 36.0) return;
+            long now = System.currentTimeMillis();
+            long interval = (long)(1000.0 / Math.max(1.0, cps)) + (long)delay;
+            if (now - lastAttack >= interval) {
+                client.interactionManager.attackEntity(client.player, target);
+                client.player.swingHand(Hand.MAIN_HAND);
+                lastAttack = now;
+            }
+        });
+    }
+}
+FILE
 cat > src/main/java/dev/skyware/gui/SkywareClickGui.java <<'FILE'
 package dev.skyware.gui;
+import dev.skyware.modules.Triggerbot;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -119,14 +151,15 @@ public final class SkywareClickGui extends Screen {
     private static final int SURFACE=0xFF111B2A,SURFACE_HOVER=0xFF17263A,BORDER=0xFF202E40;
     private static final int CYAN=0xFF56D9F5,WHITE=0xFFE8F0FA,MUTED=0xFF7F91A8;
     private static final long OPEN_MS=240L,CLOSE_MS=190L;
-    private final List<String> categories=List.of("Movement","Player","Visuals","World");
+    private final List<String> categories=List.of("Combat","Movement","Player","Visuals","World");
     private final Map<String,List<String>> modules=new LinkedHashMap<>();
     private final Map<String,Boolean> enabled=new LinkedHashMap<>();
-    private String selectedCategory="Visuals";
+    private String selectedCategory="Combat";
     private final long openedAt=System.currentTimeMillis();
     private long closingAt=-1L;
     public SkywareClickGui(){
         super(Text.literal("Skyware"));
+        modules.put("Combat",List.of("Triggerbot"));
         modules.put("Movement",List.of("Movement HUD","Sprint Status"));
         modules.put("Player",List.of("Coordinates","Session Info"));
         modules.put("Visuals",List.of("Crosshair","Keystrokes","FPS Display"));
@@ -148,7 +181,7 @@ public final class SkywareClickGui extends Screen {
     private Path statePath(){return MinecraftClient.getInstance().runDirectory.toPath().resolve("config").resolve("skyware.properties");}
     private void loadStates(){
         Path path=statePath();if(!Files.isRegularFile(path))return;Properties p=new Properties();
-        try(var in=Files.newInputStream(path)){p.load(in);for(String name:enabled.keySet())enabled.put(name,Boolean.parseBoolean(p.getProperty(name,"false")));}
+        try(var in=Files.newInputStream(path)){p.load(in);for(String name:enabled.keySet())enabled.put(name,Boolean.parseBoolean(p.getProperty(name,"false")));\n            Triggerbot.enabled=enabled.getOrDefault("Triggerbot",false);}
         catch(IOException e){System.err.println("[Skyware] Could not load settings: "+e.getMessage());}
     }
     private void saveStates(){
@@ -188,9 +221,19 @@ public final class SkywareClickGui extends Screen {
         int pw=Math.min(472,width-32),l=width/2-pw/2,t=height/2-Math.min(292,height-32)/2,sw=116,ny=t+62;
         for(String cat:categories){if(ux>=l+10&&ux<=l+sw-10&&uy>=ny-4&&uy<=ny+20){selectedCategory=cat;return true;}ny+=29;}
         int x=l+sw+19,y=t+57,rr=l+pw-15;
-        for(String module:modules.get(selectedCategory)){int h=39;if(ux>=x&&ux<=rr&&uy>=y&&uy<=y+h){
-            enabled.put(module,!enabled.getOrDefault(module,false));saveStates();
-            SkywareNotifications.show(module+(enabled.get(module)?" enabled":" disabled"));return true;}y+=h+8;}
+        for(String module:modules.get(selectedCategory)){int h=module.equals("Triggerbot")?70:39;
+            if(ux>=x&&ux<=rr&&uy>=y&&uy<=y+h){
+                if(module.equals("Triggerbot")){
+                    int bx1=x+80,bx2=x+105,by1=y+22,by2=y+42;
+                    if(ux>=bx1&&ux<=bx1+20&&uy>=by1&&uy<=by1+12){Triggerbot.cps=Math.max(1.0f,Triggerbot.cps-1.0f);return true;}
+                    if(ux>=bx2&&ux<=bx2+20&&uy>=by1&&uy<=by1+12){Triggerbot.cps=Math.min(20.0f,Triggerbot.cps+1.0f);return true;}
+                    if(ux>=bx1&&ux<=bx1+20&&uy>=by2&&uy<=by2+12){Triggerbot.delay=Math.max(0.0f,Triggerbot.delay-10.0f);return true;}
+                    if(ux>=bx2&&ux<=bx2+20&&uy>=by2&&uy<=by2+12){Triggerbot.delay=Math.min(2000.0f,Triggerbot.delay+10.0f);return true;}
+                }
+                enabled.put(module,!enabled.getOrDefault(module,false));
+                if(module.equals("Triggerbot"))Triggerbot.enabled=enabled.get(module);
+                saveStates();SkywareNotifications.show(module+(enabled.get(module)?" enabled":" disabled"));return true;
+            }y+=h+8;}
         return super.mouseClicked(mx,my,button);
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
