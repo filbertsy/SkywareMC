@@ -2442,6 +2442,8 @@ FILE
 cat > src/main/java/dev/skyware/mixin/PlayerEntityMixin.java <<'FILE'
 package dev.skyware.mixin;
 
+import dev.skyware.state.ReachState;
+
 import net.minecraft.entity.player.PlayerEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -2478,6 +2480,8 @@ FILE
 cat > src/main/java/dev/skyware/mixin/MinecraftClientMixin.java <<'FILE'
 package dev.skyware.mixin;
 
+import dev.skyware.state.CriticalsState;
+
 import net.minecraft.client.MinecraftClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -2508,6 +2512,8 @@ FILE
 
 cat > src/main/java/dev/skyware/mixin/EntityMixin.java <<'FILE'
 package dev.skyware.mixin;
+
+import dev.skyware.state.HitboxState;
 
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Box;
