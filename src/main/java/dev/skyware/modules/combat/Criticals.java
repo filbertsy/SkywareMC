@@ -1,6 +1,6 @@
 package dev.skyware.modules.combat;
 
-import dev.skyware.mixin.CriticalsState;
+import dev.skyware.state.CriticalsState;
 import dev.skyware.modules.SkywareModule;
 import net.minecraft.client.MinecraftClient;
 
