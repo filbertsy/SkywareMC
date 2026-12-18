@@ -240,11 +240,11 @@ public final class SkywareClickGui extends Screen {
                 }
 
                 y += h + 6;
-                contentHeight = y - listTop;
+                contentHeight += h + 6;
             }
 
             c.disableScissor();
-            cachedContentHeight = contentHeight;
+            cachedContentHeight = Math.max(0, contentHeight - (mods.isEmpty() ? 0 : 6));
 
             // Visible scrollbar so the full module list is discoverable.
             int visibleHeight = Math.max(1, listBottom - listTop);
