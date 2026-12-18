@@ -8,6 +8,7 @@
     "ClientConnectionMixin",
     "PlayerEntityMixin",
     "MinecraftClientMixin",
+    "MinecraftClientInvoker",
     "EntityMixin"
   ],
   "injectors": { "defaultRequire": 1 }
