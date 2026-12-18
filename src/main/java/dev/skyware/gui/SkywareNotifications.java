@@ -1,6 +1,7 @@
 package dev.skyware.gui;
 
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.HudLayerRegistrationCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.IdentifiedLayer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -24,13 +25,20 @@ public final class SkywareNotifications {
     private static final int MUTED      = 0xFF71849B;
 
     private static final int MAX_VISIBLE = 4;
+    private static final Identifier LAYER_ID = Identifier.of("skyware", "notifications");
 
     private static final List<Notification> ACTIVE = new ArrayList<>();
 
     private SkywareNotifications() {}
 
     public static void initialize() {
-        HudRenderCallback.EVENT.register((context, tickCounter) -> render(context));
+        HudLayerRegistrationCallback.EVENT.register(layeredDrawer ->
+                layeredDrawer.attachLayerAfter(
+                        IdentifiedLayer.CHAT,
+                        LAYER_ID,
+                        (context, tickCounter) -> render(context)
+                )
+        );
     }
 
     public static void show(String message) {
