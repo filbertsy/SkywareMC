@@ -1,5 +1,7 @@
 package dev.skyware.mixin;
 
+import dev.skyware.state.HitboxState;
+
 import net.minecraft.entity.Entity;
 import net.minecraft.util.math.Box;
 import org.spongepowered.asm.mixin.Mixin;
